@@ -2,40 +2,68 @@
 
 @layer base {
   :root {
-    --bg-canvas: #12151C;
-    --bg-rail: #0B0D12;
-    --bg-surface: #181C26;
-    --bg-elevated: #232A38;
-    --tile-light: #D8DEE9;
-    --accent-ult: #FFB703;
-    --accent-active: #00E5FF;
-    --accent-danger: #FF3B5C;
+    --cc-bg: #302E2B;
+    --cc-surface: #262421;
+    --cc-panel: rgba(0, 0, 0, 0.22);
+    --cc-border: rgba(255, 255, 255, 0.1);
+    --cc-green: #81B64C;
+    --cc-green-dark: #5D9948;
+    --cc-green-bevel: #45753C;
+    --cc-green-hi: #B2E068;
+    --cc-ult: #FFB703;
+    --cc-active: #00E5FF;
+    --cc-danger: #E02828;
   }
 
   body {
-    background-color: var(--bg-canvas);
-    color: #E6ECF5;
-    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--cc-bg);
+    color: rgba(255, 255, 255, 0.88);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Helvetica, Arial, sans-serif;
     overflow-x: hidden;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: 'Syne', 'DM Sans', system-ui, sans-serif;
-    letter-spacing: -0.02em;
-  }
-
-  .font-mono-num {
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  .font-mono-clock {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
 }
 
-/* Subtle tactical grid backdrop for arena stage */
-.arena-backdrop {
-  background-color: #12151C;
-  background-image:
-    radial-gradient(ellipse 70% 50% at 50% 0%, rgba(255, 183, 3, 0.08), transparent 70%),
-    linear-gradient(to right, rgba(216, 222, 233, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(216, 222, 233, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 40px 40px, 40px 40px;
+/* 1:1 Chess.com 3D Beveled Primary Green Button */
+.cc-btn-green {
+  background: linear-gradient(180deg, #81B64C 0%, #5D9948 100%);
+  box-shadow: inset 0 1px 0 #B2E068, 0 4px 0 #45753C;
+  color: #FFFFFF;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+  border-radius: 10px;
+  transition: filter 120ms ease, transform 80ms ease;
+}
+.cc-btn-green:hover {
+  filter: brightness(1.07);
+}
+.cc-btn-green:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 #B2E068, 0 2px 0 #45753C;
+}
+
+/* 1:1 Chess.com Secondary Dark Button */
+.cc-btn-secondary {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.05) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.88);
+  border-radius: 6px;
+  transition: background 120ms ease, transform 80ms ease;
+}
+.cc-btn-secondary:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%);
+}
+.cc-btn-secondary:active {
+  transform: translateY(1px);
+}
+
+/* 1:1 Chess.com Danger Button */
+.cc-btn-danger {
+  background: linear-gradient(180deg, #FA412D 0%, #E02828 100%);
+  box-shadow: 0 3px 0 #AD1F24;
+  color: #FFFFFF;
+  border-radius: 6px;
 }

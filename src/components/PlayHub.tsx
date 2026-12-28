@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronRight, Cpu, Crown, Globe, Swords, Users } from 'lucide-react';
+import { Cpu, Crown, Globe, Users } from 'lucide-react';
 import type { AIDifficulty } from '../engine/ai';
+import { BoardCanvas } from '../renderer/BoardCanvas';
 import { RookieSprite } from '../renderer/RookieSprite';
 import { useAuthStore } from '../store/authStore';
 import { useGameStore } from '../store/gameStore';
@@ -8,162 +9,130 @@ import { useGameStore } from '../store/gameStore';
 const BOT_TIERS: { id: AIDifficulty; label: string; elo: number }[] = [
   { id: 'casual', label: 'Casual', elo: 1050 },
   { id: 'tactical', label: 'Tactical', elo: 1450 },
-  { id: 'grandmaster', label: 'Grandmaster', elo: 2100 },
+  { id: 'grandmaster', label: 'GM', elo: 2100 },
 ];
 
 export function PlayHub() {
   const openDraftForMatch = useGameStore((s) => s.openDraftForMatch);
   const setScreen = useGameStore((s) => s.setScreen);
-  const stats = useGameStore((s) => s.stats);
   const user = useAuthStore((s) => s.user);
-  const setAuthModalOpen = useAuthStore((s) => s.setAuthModalOpen);
   const [selectedBot, setSelectedBot] = useState<AIDifficulty>('tactical');
 
   return (
-    <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 lg:py-12">
-      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-10 items-center">
-        {/* Left: Editorial Hero & Tactile Board Preview */}
-        <div className="space-y-8">
-          <div className="space-y-4">
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-display font-extrabold leading-[1.04] text-white">
-              Chess, rebuilt with piece abilities.
-            </h1>
-            <p className="text-slate-300 text-base sm:text-lg max-w-xl leading-relaxed">
-              Draft your squad&apos;s Passive, Active, and Ultimate kits before every match. Switch
-              seamlessly between 2.5D tactical clarity and the 3D Three.js arena.
-            </p>
+    <div className="max-w-[1140px] mx-auto px-3 sm:px-5 py-4 flex flex-col lg:flex-row items-start justify-center gap-4">
+      {/* Left: 1:1 Chess.com Live Board Preview */}
+      <div className="w-full max-w-[640px] mx-auto lg:mx-0 flex flex-col gap-[10px]">
+        <div className="h-[40px] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-[40px] h-[40px] rounded-[3px] bg-[#262421] flex items-center justify-center">
+              <RookieSprite state="idle" size={34} />
+            </div>
+            <div>
+              <div className="text-[14px] font-bold text-white">Rookie Bot ({selectedBot})</div>
+              <div className="text-[12px] text-white/55">Ability Chess Opponent</div>
+            </div>
           </div>
-
-          {/* Interactive Visual Anchor: Tilted Mini Board + Rookie */}
-          <div className="relative rounded-2xl bg-[#181C26] border border-white/[0.08] p-6 overflow-hidden">
-            <div className="flex items-center justify-between gap-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-[#12151C] border border-[#FFB703]/30">
-                  <RookieSprite state="idle" size={64} />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-white">{user.username}</div>
-                  <div className="flex items-center gap-3 mt-1 text-xs text-slate-400">
-                    <span className="font-mono-num text-[#FFB703] font-bold">{user.rating} ELO</span>
-                    <span>{user.division}</span>
-                    <span>
-                      {stats.wins}W / {stats.losses}L
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {user.isGuest && (
-                <button
-                  onClick={() => setAuthModalOpen(true)}
-                  className="px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-xs font-semibold text-white transition cursor-pointer shrink-0"
-                >
-                  Sign in for Ranked
-                </button>
-              )}
-            </div>
-
-            {/* Decorative 8-column board bar */}
-            <div className="mt-6 grid grid-cols-8 h-3 rounded overflow-hidden opacity-85">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className={i % 2 === 0 ? 'bg-[#D8DEE9]' : 'bg-[#232A38]'} />
-              ))}
-            </div>
+          <div className="w-[120px] h-[40px] rounded-[3px] bg-[#262421] text-white/50 font-mono-clock text-[22px] font-bold flex items-center justify-end px-3">
+            10:00
           </div>
         </div>
 
-        {/* Right: Chess.com-Style Focused Match Launcher */}
-        <div className="rounded-2xl bg-[#181C26] border border-white/[0.08] p-6 space-y-5 shadow-2xl shadow-black/40">
-          <div className="space-y-1">
-            <h2 className="text-xl font-display font-bold text-white">Start a match</h2>
-            <p className="text-xs text-slate-400">
-              Every mode opens the pre-match superpower draft before move 1.
-            </p>
-          </div>
+        <BoardCanvas interactive={false} />
 
-          <div className="space-y-2.5">
-            {/* Primary CTA: Ranked */}
-            <button
-              onClick={() => openDraftForMatch('ranked', 'tactical')}
-              className="w-full flex items-center justify-between px-4 py-4 rounded-xl bg-[#FFB703] text-[#12151C] font-bold hover:brightness-105 transition cursor-pointer"
+        <div className="h-[40px] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-[40px] h-[40px] rounded-[3px] flex items-center justify-center font-extrabold text-[#262421] text-sm"
+              style={{ backgroundColor: user.avatarColor }}
             >
-              <div className="flex items-center gap-3 text-left">
-                <Crown className="w-5 h-5 shrink-0" />
-                <div>
-                  <div className="text-sm font-extrabold">Play Ranked</div>
-                  <div className="text-xs text-[#12151C]/75">Climb from Bronze to Super GM</div>
-                </div>
-              </div>
-              <ChevronRight className="w-5 h-5" />
-            </button>
-
-            {/* Online Lobby */}
-            <button
-              onClick={() => setScreen('online')}
-              className="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-[#12151C] border border-white/[0.08] hover:border-[#00E5FF]/60 text-left transition cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <Globe className="w-5 h-5 text-[#00E5FF] shrink-0" />
-                <div>
-                  <div className="text-sm font-bold text-white">Play Online</div>
-                  <div className="text-xs text-slate-400">Quick match or private room code</div>
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-500" />
-            </button>
-
-            {/* Versus Bot with inline tier selector */}
-            <div className="rounded-xl bg-[#12151C] border border-white/[0.08] p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <Cpu className="w-4 h-4 text-[#FFB703]" />
-                  <span className="text-sm font-bold text-white">Play vs. Bot</span>
-                </div>
-                <span className="text-[11px] text-slate-400">Works offline</span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5">
-                {BOT_TIERS.map((tier) => (
-                  <button
-                    key={tier.id}
-                    onClick={() => setSelectedBot(tier.id)}
-                    className={`py-2 px-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                      selectedBot === tier.id
-                        ? 'bg-[#232A38] text-white border border-[#FFB703]/60'
-                        : 'bg-transparent text-slate-400 border border-white/[0.06] hover:text-white'
-                    }`}
-                  >
-                    <div>{tier.label}</div>
-                    <div className="font-mono-num text-[10px] text-slate-400">{tier.elo}</div>
-                  </button>
-                ))}
-              </div>
-
-              <button
-                onClick={() => openDraftForMatch('bot', selectedBot)}
-                className="w-full py-2.5 rounded-lg bg-[#232A38] hover:bg-[#2c3547] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Swords className="w-3.5 h-3.5 text-[#FFB703]" /> Draft vs. {selectedBot} Bot
-              </button>
+              {user.username.slice(0, 2).toUpperCase()}
             </div>
-
-            {/* Pass & Play */}
-            <button
-              onClick={() => openDraftForMatch('local')}
-              className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-[#12151C] border border-white/[0.08] hover:border-white/20 text-left transition cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <Users className="w-4 h-4 text-slate-300 shrink-0" />
-                <div>
-                  <div className="text-sm font-bold text-white">Pass &amp; Play</div>
-                  <div className="text-xs text-slate-400">Two players on this device</div>
-                </div>
+            <div>
+              <div className="text-[14px] font-bold text-white">
+                {user.username} <span className="font-normal text-white/60">({user.rating})</span>
               </div>
-              <ChevronRight className="w-4 h-4 text-slate-500" />
-            </button>
+              <div className="text-[12px] text-white/55">{user.division} Division</div>
+            </div>
+          </div>
+          <div className="w-[120px] h-[40px] rounded-[3px] bg-white text-[#262421] font-mono-clock text-[22px] font-bold flex items-center justify-end px-3">
+            10:00
           </div>
         </div>
       </div>
+
+      {/* Right: 1:1 Chess.com Play Sidebar Panel */}
+      <aside className="w-full lg:w-[340px] shrink-0 bg-[#262421] rounded-[5px] shadow-md p-5 flex flex-col justify-between gap-5 lg:min-h-[710px]">
+        <div className="space-y-4">
+          <div className="text-center space-y-1 pb-2 border-b border-white/10">
+            <h1 className="text-[22px] font-extrabold text-white">Play Chess Super</h1>
+            <p className="text-[13px] text-white/65">
+              Classic chess with Passive, Active &amp; Ult abilities.
+            </p>
+          </div>
+
+          {/* Primary 1:1 Chess.com Green Start Game CTA */}
+          <button
+            onClick={() => openDraftForMatch('bot', selectedBot)}
+            className="w-full h-[56px] text-[20px] font-extrabold cc-btn-green cursor-pointer"
+          >
+            Start Game
+          </button>
+
+          {/* Bot Difficulty Selector */}
+          <div className="space-y-2 pt-1">
+            <div className="text-xs font-bold text-white/60 flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5 text-[#81B64C]" /> Bot Strength (Offline Ready)
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {BOT_TIERS.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setSelectedBot(t.id)}
+                  className={`py-2 rounded-[5px] text-xs font-bold cursor-pointer border transition ${
+                    selectedBot === t.id
+                      ? 'bg-[#81B64C]/20 border-[#81B64C] text-white'
+                      : 'bg-black/20 border-white/10 text-white/70 hover:text-white'
+                  }`}
+                >
+                  <div>{t.label}</div>
+                  <div className="text-[10px] font-mono-clock text-white/55">{t.elo}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Secondary Mode Buttons (Chess.com style) */}
+          <div className="space-y-2.5 pt-2">
+            <button
+              onClick={() => openDraftForMatch('ranked', 'tactical')}
+              className="w-full h-[48px] px-4 cc-btn-secondary flex items-center gap-3 text-[14px] font-bold cursor-pointer"
+            >
+              <Crown className="w-5 h-5 text-[#FFB703]" />
+              Play Ranked Ladder
+            </button>
+
+            <button
+              onClick={() => setScreen('online')}
+              className="w-full h-[48px] px-4 cc-btn-secondary flex items-center gap-3 text-[14px] font-bold cursor-pointer"
+            >
+              <Globe className="w-5 h-5 text-[#00E5FF]" />
+              Play Online / Room Code
+            </button>
+
+            <button
+              onClick={() => openDraftForMatch('local')}
+              className="w-full h-[48px] px-4 cc-btn-secondary flex items-center gap-3 text-[14px] font-bold cursor-pointer"
+            >
+              <Users className="w-5 h-5 text-white/80" />
+              Play a Friend (2P Local)
+            </button>
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-white/10 text-center text-xs text-white/50">
+          2.5D Tactical Engine • Guest Offline &amp; Online Ranked
+        </div>
+      </aside>
     </div>
   );
 }

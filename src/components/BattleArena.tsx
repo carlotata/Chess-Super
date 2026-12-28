@@ -1,18 +1,17 @@
-import { useEffect } from 'react';
-import { Box, Flame, Layers, RotateCcw, Shield, Swords, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Flag, Flame, List, RotateCcw, Shield, Sparkles, Swords, Zap } from 'lucide-react';
 import { PIECE_KITS, ULT_MAX } from '../engine/abilities';
 import { getPieceAt } from '../engine/boardUtils';
-import { getLegalActiveTargets, getLegalUltTargets } from '../engine/gameEngine';
-import { Board3DCanvas } from '../renderer/Board3DCanvas';
 import { BoardCanvas } from '../renderer/BoardCanvas';
 import { RookieSprite } from '../renderer/RookieSprite';
 import { useAuthStore } from '../store/authStore';
 import { useGameStore } from '../store/gameStore';
+import { getLegalActiveTargets, getLegalUltTargets } from '../engine/gameEngine';
+
+type SidebarTab = 'play' | 'moves';
 
 export function BattleArena() {
   const game = useGameStore((s) => s.game);
-  const viewMode = useGameStore((s) => s.viewMode);
-  const setViewMode = useGameStore((s) => s.setViewMode);
   const selectedSquare = useGameStore((s) => s.selectedSquare);
   const actionMode = useGameStore((s) => s.actionMode);
   const aiThinking = useGameStore((s) => s.aiThinking);
@@ -21,7 +20,10 @@ export function BattleArena() {
   const lastRatingDelta = useGameStore((s) => s.lastRatingDelta);
   const setActionMode = useGameStore((s) => s.setActionMode);
   const launchDraftedMatch = useGameStore((s) => s.launchDraftedMatch);
+  const setScreen = useGameStore((s) => s.setScreen);
   const user = useAuthStore((s) => s.user);
+
+  const [tab, setTab] = useState<SidebarTab>('play');
 
   const selectedPiece = selectedSquare ? getPieceAt(game.pieces, selectedSquare) : undefined;
   const selectedKit = selectedPiece ? PIECE_KITS[selectedPiece.type] : undefined;
@@ -29,7 +31,7 @@ export function BattleArena() {
   const ultTargets = selectedSquare ? getLegalUltTargets(game, selectedSquare) : [];
   const isGameOver = game.status === 'checkmate' || game.status === 'stalemate';
 
-  // MOBA-style 1 / 2 / 3 hotkeys for Move / Active / Ult
+  // Keyboard hotkeys: 1 Move, 2 Active, 3 Ult
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!selectedSquare) return;
@@ -41,235 +43,286 @@ export function BattleArena() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedSquare, activeTargets.length, ultTargets.length, setActionMode]);
 
+  // Group moveHistory into 2-column algebraic pairs (1:1 Chess.com move list)
+  const moveRows: { num: number; white?: string; black?: string }[] = [];
+  for (const m of game.moveHistory) {
+    if (m.color === 'w') {
+      moveRows.push({ num: m.turnNumber, white: m.notation });
+    } else {
+      const last = moveRows[moveRows.length - 1];
+      if (last && !last.black) last.black = m.notation;
+      else moveRows.push({ num: m.turnNumber, black: m.notation });
+    }
+  }
+
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
-      {/* Left: Broadcast Arena Column */}
-      <div className="space-y-2.5">
-        {/* Top Controls */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-xl bg-[#181C26] border border-white/[0.08] p-1">
-            <button
-              onClick={() => setViewMode('2.5d')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === '2.5d' ? 'bg-[#00E5FF] text-[#12151C]' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" /> 2.5D
-            </button>
-            <button
-              onClick={() => setViewMode('3d')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                viewMode === '3d' ? 'bg-[#FFB703] text-[#12151C]' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Box className="w-3.5 h-3.5" /> 3D
-            </button>
-          </div>
-
-          <div className="text-xs font-medium text-slate-300 truncate">
-            {aiThinking
-              ? `${opponent.name} is thinking...`
-              : game.doubleHopPieceId
-                ? 'Double Hop active — pick a second square'
-                : game.status === 'check'
-                  ? `${game.turn === 'w' ? 'White' : 'Black'} king is in check`
-                  : game.status === 'checkmate'
-                    ? `Checkmate — ${game.winner === 'w' ? user.username : opponent.name} wins`
-                    : game.status === 'stalemate'
-                      ? 'Stalemate — Draw'
-                      : `Turn ${game.turnNumber}`}
-          </div>
-
-          <button
-            onClick={launchDraftedMatch}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#181C26] border border-white/[0.08] text-xs font-semibold text-slate-200 hover:border-white/25 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Rematch
-          </button>
-        </div>
-
-        {/* Opponent Plate */}
-        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#181C26] border border-white/[0.06]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#12151C] border border-white/10 flex items-center justify-center">
-              <RookieSprite state={rookieState} size={28} />
+    <div className="max-w-[1140px] mx-auto px-3 sm:px-5 py-4 flex flex-col lg:flex-row items-start justify-center gap-4">
+      {/* Center Board Column (1:1 Chess.com 640px board + 40px top/bottom player bars) */}
+      <div className="w-full max-w-[640px] mx-auto lg:mx-0 flex flex-col gap-[10px]">
+        {/* Top Opponent Bar (40px height, 40x40 avatar, 140x40 clock) */}
+        <div className="h-[40px] flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-[40px] h-[40px] rounded-[3px] bg-[#262421] flex items-center justify-center shrink-0 overflow-hidden">
+              <RookieSprite state={rookieState} size={34} />
             </div>
-            <div>
-              <div className="text-sm font-bold text-white flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="text-[14px] font-bold text-white leading-tight truncate flex items-center gap-1.5">
                 {opponent.name}
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-[#FFB703] font-semibold">
-                  {opponent.badge}
-                </span>
+                <span className="text-[12px] font-normal text-white/60">({opponent.rating})</span>
               </div>
-              <div className="text-xs font-mono-num text-slate-400">{opponent.rating}</div>
+              <div className="flex items-center gap-2 mt-0.5">
+                <div className="w-20 h-1.5 rounded-full bg-black/40 overflow-hidden">
+                  <div className="h-full bg-[#FFB703]" style={{ width: `${game.ultEnergy.b}%` }} />
+                </div>
+                <span className="text-[11px] font-mono-clock text-[#FFB703]">{game.ultEnergy.b}% Ult</span>
+              </div>
             </div>
           </div>
 
-          <div className="text-right">
-            <div className="text-xs font-mono-num font-bold text-[#FFB703]">{game.ultEnergy.b}% Ult</div>
-            <div className="w-24 h-1.5 rounded-full bg-[#12151C] mt-1 overflow-hidden">
-              <div
-                className="h-full bg-[#FFB703] transition-all"
-                style={{ width: `${game.ultEnergy.b}%` }}
-              />
-            </div>
+          <div
+            className={`w-[120px] sm:w-[140px] h-[40px] rounded-[3px] bg-[#262421] text-white font-mono-clock text-[22px] font-bold flex items-center justify-end px-3 ${
+              game.turn === 'b' ? 'opacity-100' : 'opacity-50'
+            }`}
+          >
+            10:00
           </div>
         </div>
 
-        {/* 2.5D or 3D Board */}
-        <div className="rounded-2xl bg-[#0B0D12]/60 border border-white/[0.06] p-2">
-          {viewMode === '3d' ? <Board3DCanvas /> : <BoardCanvas />}
-        </div>
+        {/* 2.5D Classic Green/Cream Board */}
+        <BoardCanvas interactive />
 
-        {/* Player Plate */}
-        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#181C26] border border-white/[0.06]">
-          <div className="flex items-center gap-3">
+        {/* Bottom Player Bar (40px height, white clock #FFFFFF) */}
+        <div className="h-[40px] flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-[#12151C] text-xs"
+              className="w-[40px] h-[40px] rounded-[3px] flex items-center justify-center font-extrabold text-[#262421] text-sm shrink-0"
               style={{ backgroundColor: user.avatarColor }}
             >
               {user.username.slice(0, 2).toUpperCase()}
             </div>
-            <div>
-              <div className="text-sm font-bold text-white flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="text-[14px] font-bold text-white leading-tight truncate flex items-center gap-1.5">
                 {user.username}
+                <span className="text-[12px] font-normal text-white/60">({user.rating})</span>
                 {lastRatingDelta !== null && (
                   <span
-                    className={`font-mono-num text-xs px-1.5 py-0.5 rounded ${
-                      lastRatingDelta >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
+                    className={`text-xs font-mono-clock font-bold ${
+                      lastRatingDelta >= 0 ? 'text-[#81B64C]' : 'text-[#FA412D]'
                     }`}
                   >
                     {lastRatingDelta >= 0 ? `+${lastRatingDelta}` : lastRatingDelta}
                   </span>
                 )}
               </div>
-              <div className="text-xs font-mono-num text-slate-400">{user.rating}</div>
+              <div className="flex items-center gap-2 mt-0.5">
+                <div className="w-20 h-1.5 rounded-full bg-black/40 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#00E5FF] to-[#FFB703]"
+                    style={{ width: `${game.ultEnergy.w}%` }}
+                  />
+                </div>
+                <span className="text-[11px] font-mono-clock text-[#00E5FF]">
+                  {game.ultEnergy.w}% Ult {game.ultEnergy.w >= ULT_MAX && !isGameOver ? '• READY' : ''}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="text-right">
-            <div className="text-xs font-mono-num font-bold text-[#00E5FF]">
-              {game.ultEnergy.w}% Ult
-              {game.ultEnergy.w >= ULT_MAX && !isGameOver && (
-                <span className="ml-1.5 text-[#FFB703]">Ready</span>
-              )}
-            </div>
-            <div className="w-24 h-1.5 rounded-full bg-[#12151C] mt-1 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[#00E5FF] to-[#FFB703] transition-all"
-                style={{ width: `${game.ultEnergy.w}%` }}
-              />
-            </div>
+          <div
+            className={`w-[120px] sm:w-[140px] h-[40px] rounded-[3px] bg-white text-[#262421] font-mono-clock text-[22px] font-bold flex items-center justify-end px-3 ${
+              game.turn === 'w' ? 'opacity-100' : 'opacity-50'
+            }`}
+          >
+            10:00
           </div>
         </div>
       </div>
 
-      {/* Right: Tactical Ability Hotbar & Move List */}
-      <aside className="space-y-4">
-        <div className="rounded-2xl bg-[#181C26] border border-white/[0.08] p-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-display font-bold text-white">Piece abilities</h3>
-            {selectedPiece && (
-              <span className="text-xs font-mono-num font-bold text-[#FFB703]">
-                {selectedKit?.title} {selectedPiece.square}
-              </span>
-            )}
-          </div>
+      {/* 1:1 Chess.com Right Sidebar Panel (320px-360px, rgba(0,0,0,0.2), 5px radius) */}
+      <aside className="w-full lg:w-[340px] shrink-0 bg-[#262421] rounded-[5px] shadow-md flex flex-col overflow-hidden lg:h-[710px]">
+        {/* Chess.com Tabs Header */}
+        <div className="grid grid-cols-2 h-[52px]">
+          <button
+            onClick={() => setTab('play')}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[12px] font-bold cursor-pointer ${
+              tab === 'play' ? 'bg-[#262421] text-white' : 'bg-black/20 text-white/60 hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            Abilities
+          </button>
+          <button
+            onClick={() => setTab('moves')}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[12px] font-bold cursor-pointer ${
+              tab === 'moves' ? 'bg-[#262421] text-white' : 'bg-black/20 text-white/60 hover:text-white'
+            }`}
+          >
+            <List className="w-4 h-4" />
+            Moves ({game.moveHistory.length})
+          </button>
+        </div>
 
-          {!selectedPiece || !selectedKit ? (
-            <p className="text-xs text-slate-400 py-6 text-center">
-              Select one of your pieces on the board to use Move (1), Active (2), or Ultimate (3).
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <div className="p-3 rounded-xl bg-[#12151C] text-xs space-y-1">
-                <div className="font-semibold text-slate-200 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-slate-400" /> {selectedKit.passive.name}
+        {/* Status Bar */}
+        <div className="px-4 py-2.5 bg-black/20 border-y border-white/[0.06] text-[13px] font-semibold text-white/90">
+          {aiThinking
+            ? `${opponent.name} is thinking...`
+            : game.doubleHopPieceId
+              ? 'Double Hop! Pick your second landing square.'
+              : game.status === 'check'
+                ? `${game.turn === 'w' ? 'White' : 'Black'} is in Check!`
+                : game.status === 'checkmate'
+                  ? `Checkmate! ${game.winner === 'w' ? user.username : opponent.name} wins.`
+                  : game.status === 'stalemate'
+                    ? 'Stalemate — Draw.'
+                    : `${game.turn === 'w' ? 'White' : 'Black'} to move`}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto">
+          {tab === 'play' ? (
+            <div className="p-4 space-y-4">
+              {!selectedPiece || !selectedKit ? (
+                <div className="py-6 text-center text-[13px] text-white/60">
+                  Click any of your pieces to use <strong className="text-white">Move (1)</strong>,{' '}
+                  <strong className="text-[#00E5FF]">Active (2)</strong>, or{' '}
+                  <strong className="text-[#FFB703]">Ult (3)</strong>.
                 </div>
-                <p className="text-slate-400 leading-relaxed">{selectedKit.passive.description}</p>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[15px] font-extrabold text-white">{selectedKit.title}</span>
+                    <span className="text-xs font-mono-clock text-white/60 uppercase">
+                      {selectedPiece.square}
+                    </span>
+                  </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  onClick={() => setActionMode('move')}
-                  className={`relative p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition cursor-pointer ${
-                    actionMode === 'move'
-                      ? 'bg-white text-[#12151C] border-white'
-                      : 'bg-[#12151C] text-slate-300 border-white/10 hover:border-white/25'
-                  }`}
-                >
-                  <span className="absolute top-1.5 left-2 text-[10px] opacity-60 font-mono-num">1</span>
-                  <Swords className="w-4 h-4" />
-                  Move
-                </button>
+                  {/* Passive */}
+                  <div className="p-3 rounded-[5px] bg-black/25 text-xs space-y-1">
+                    <div className="font-bold text-white/90 flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-white/60" /> {selectedKit.passive.name} (Passive)
+                    </div>
+                    <p className="text-white/65 leading-relaxed">{selectedKit.passive.description}</p>
+                  </div>
 
-                <button
-                  disabled={activeTargets.length === 0}
-                  onClick={() => setActionMode('active')}
-                  className={`relative p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition ${
-                    activeTargets.length === 0
-                      ? 'bg-[#12151C]/50 text-slate-600 border-white/[0.04] cursor-not-allowed'
-                      : actionMode === 'active'
-                        ? 'bg-[#00E5FF] text-[#12151C] border-[#00E5FF] cursor-pointer'
-                        : 'bg-[#00E5FF]/10 text-[#00E5FF] border-[#00E5FF]/40 hover:border-[#00E5FF] cursor-pointer'
-                  }`}
-                >
-                  <span className="absolute top-1.5 left-2 text-[10px] opacity-60 font-mono-num">2</span>
-                  <Zap className="w-4 h-4" />
-                  {selectedPiece.activeCooldown > 0 ? `${selectedPiece.activeCooldown}t` : 'Active'}
-                </button>
+                  {/* 1 / 2 / 3 Tactical Buttons */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      onClick={() => setActionMode('move')}
+                      className={`py-2.5 rounded-[5px] text-xs font-bold flex flex-col items-center gap-1 cursor-pointer ${
+                        actionMode === 'move' ? 'cc-btn-green' : 'cc-btn-secondary'
+                      }`}
+                    >
+                      <Swords className="w-4 h-4" />
+                      Move (1)
+                    </button>
 
-                <button
-                  disabled={ultTargets.length === 0}
-                  onClick={() => setActionMode('ult')}
-                  className={`relative p-3 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition ${
-                    ultTargets.length === 0
-                      ? 'bg-[#12151C]/50 text-slate-600 border-white/[0.04] cursor-not-allowed'
-                      : actionMode === 'ult'
-                        ? 'bg-[#FFB703] text-[#12151C] border-[#FFB703] cursor-pointer'
-                        : 'bg-[#FFB703]/15 text-[#FFB703] border-[#FFB703]/50 hover:border-[#FFB703] cursor-pointer'
-                  }`}
-                >
-                  <span className="absolute top-1.5 left-2 text-[10px] opacity-60 font-mono-num">3</span>
-                  <Flame className="w-4 h-4" />
-                  Ult
-                </button>
-              </div>
+                    <button
+                      disabled={activeTargets.length === 0}
+                      onClick={() => setActionMode('active')}
+                      className={`py-2.5 rounded-[5px] text-xs font-bold flex flex-col items-center gap-1 ${
+                        activeTargets.length === 0
+                          ? 'bg-black/25 text-white/30 cursor-not-allowed'
+                          : actionMode === 'active'
+                            ? 'bg-[#00E5FF] text-[#262421] cursor-pointer'
+                            : 'bg-[#00E5FF]/15 text-[#00E5FF] border border-[#00E5FF]/40 cursor-pointer'
+                      }`}
+                    >
+                      <Zap className="w-4 h-4" />
+                      {selectedPiece.activeCooldown > 0 ? `CD ${selectedPiece.activeCooldown}` : 'Active (2)'}
+                    </button>
 
-              {actionMode === 'active' && (
-                <div className="p-3 rounded-xl bg-[#00E5FF]/10 border border-[#00E5FF]/30 text-xs text-[#00E5FF]">
-                  <strong>{selectedKit.active.name}:</strong> {selectedKit.active.description}
+                    <button
+                      disabled={ultTargets.length === 0}
+                      onClick={() => setActionMode('ult')}
+                      className={`py-2.5 rounded-[5px] text-xs font-bold flex flex-col items-center gap-1 ${
+                        ultTargets.length === 0
+                          ? 'bg-black/25 text-white/30 cursor-not-allowed'
+                          : actionMode === 'ult'
+                            ? 'bg-[#FFB703] text-[#262421] cursor-pointer'
+                            : 'bg-[#FFB703]/15 text-[#FFB703] border border-[#FFB703]/40 cursor-pointer'
+                      }`}
+                    >
+                      <Flame className="w-4 h-4" />
+                      Ult (3)
+                    </button>
+                  </div>
+
+                  {actionMode === 'active' && (
+                    <div className="p-3 rounded-[5px] bg-[#00E5FF]/10 border border-[#00E5FF]/35 text-xs text-[#00E5FF]">
+                      <strong>{selectedKit.active.name}:</strong> {selectedKit.active.description}
+                    </div>
+                  )}
+                  {actionMode === 'ult' && (
+                    <div className="p-3 rounded-[5px] bg-[#FFB703]/15 border border-[#FFB703]/40 text-xs text-[#FFB703]">
+                      <strong>{selectedKit.ult.name}:</strong> {selectedKit.ult.description}
+                    </div>
+                  )}
                 </div>
               )}
-              {actionMode === 'ult' && (
-                <div className="p-3 rounded-xl bg-[#FFB703]/15 border border-[#FFB703]/40 text-xs text-[#FFB703]">
-                  <strong>{selectedKit.ult.name}:</strong> {selectedKit.ult.description}
+
+              {/* Compact Move Preview inside Play tab */}
+              {moveRows.length > 0 && (
+                <div className="pt-2 border-t border-white/10">
+                  <div className="text-[11px] font-bold text-white/50 uppercase mb-1.5">Recent Moves</div>
+                  <div className="max-h-[210px] overflow-y-auto rounded-[4px] overflow-hidden">
+                    {moveRows.map((row, idx) => (
+                      <div
+                        key={row.num}
+                        className={`grid grid-cols-[36px_1fr_1fr] h-[28px] items-center px-3 text-[13px] font-semibold ${
+                          idx % 2 === 1 ? 'bg-white/[0.03]' : ''
+                        }`}
+                      >
+                        <span className="text-white/45 font-mono-clock">{row.num}.</span>
+                        <span className="text-white truncate">{row.white ?? ''}</span>
+                        <span className="text-white/80 truncate">{row.black ?? ''}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              )}
+            </div>
+          ) : (
+            <div className="py-1">
+              {moveRows.length === 0 ? (
+                <div className="p-6 text-center text-xs text-white/50">No moves played yet.</div>
+              ) : (
+                moveRows.map((row, idx) => (
+                  <div
+                    key={row.num}
+                    className={`grid grid-cols-[40px_1fr_1fr] h-[30px] items-center px-4 text-[13px] font-semibold ${
+                      idx % 2 === 1 ? 'bg-white/[0.03]' : ''
+                    }`}
+                  >
+                    <span className="text-white/45 font-mono-clock">{row.num}.</span>
+                    <span className="text-white truncate">{row.white ?? ''}</span>
+                    <span className="text-white/80 truncate">{row.black ?? ''}</span>
+                  </div>
+                ))
               )}
             </div>
           )}
         </div>
 
-        {/* Clean Tabular Move History */}
-        <div className="rounded-2xl bg-[#181C26] border border-white/[0.08] p-4">
-          <h3 className="text-sm font-display font-bold text-white mb-3">Moves</h3>
-          <div className="max-h-56 overflow-y-auto space-y-1 text-xs font-mono-num">
-            {game.moveHistory.length === 0 ? (
-              <div className="text-slate-500">Make your opening move.</div>
-            ) : (
-              [...game.moveHistory].reverse().map((m, idx) => (
-                <div
-                  key={`${m.turnNumber}-${idx}`}
-                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#12151C]"
-                >
-                  <span className="text-slate-500">{m.turnNumber}.</span>
-                  <span className={m.color === 'w' ? 'text-white font-semibold' : 'text-[#FFB703]'}>
-                    {m.notation}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
+        {/* 1:1 Chess.com Bottom 3-Button Action Footer */}
+        <div className="p-3 bg-black/20 border-t border-white/[0.06] grid grid-cols-3 gap-2">
+          <button
+            onClick={() => setScreen('hub')}
+            className="h-[44px] cc-btn-secondary flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+          >
+            <Flag className="w-3.5 h-3.5" /> Resign
+          </button>
+          <button
+            onClick={launchDraftedMatch}
+            className="h-[44px] cc-btn-secondary flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Rematch
+          </button>
+          <button
+            onClick={() => setScreen('draft')}
+            className="h-[44px] cc-btn-secondary flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#FFB703]" /> Draft
+          </button>
         </div>
       </aside>
     </div>

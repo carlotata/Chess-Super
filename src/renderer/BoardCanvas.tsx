@@ -9,13 +9,18 @@ const PIECE_GLYPHS: Record<'w' | 'b', Record<PieceType, string>> = {
   b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
 };
 
-const BOARD_SIZE = 576;
-const TILE_SIZE = BOARD_SIZE / 8;
+// 1:1 Chess.com Classic Green Theme + Improved 2.5D depth
+const LIGHT_TILE = 0xebecd0;
+const DARK_TILE = 0x739552;
+const HIGHLIGHT_YELLOW = 0xffff33;
 
-export function BoardCanvas() {
+const BOARD_SIZE = 640;
+const TILE_SIZE = BOARD_SIZE / 8;
+const PERSPECTIVE_Y = 0.94; // Subtle 2.5D depth while preserving 1:1 Chess.com clarity
+
+export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
-  const boardLayerRef = useRef<Container | null>(null);
   const overlayLayerRef = useRef<Container | null>(null);
   const pieceLayerRef = useRef<Container | null>(null);
   const vfxLayerRef = useRef<Container | null>(null);
@@ -24,19 +29,20 @@ export function BoardCanvas() {
   const selectedSquare = useGameStore((s) => s.selectedSquare);
   const actionMode = useGameStore((s) => s.actionMode);
   const legalTargets = useGameStore((s) => s.legalTargets);
-  const selectSquare = useGameStore((s) => s.selectSquare);
 
-  // Initialize PixiJS v8 Application once
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     let destroyed = false;
 
+    const canvasW = BOARD_SIZE;
+    const canvasH = Math.round(BOARD_SIZE * PERSPECTIVE_Y) + 14;
+
     const app = new Application();
     void app
       .init({
-        width: BOARD_SIZE + 48,
-        height: Math.round(BOARD_SIZE * 0.88) + 64,
+        width: canvasW,
+        height: canvasH,
         backgroundAlpha: 0,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -50,29 +56,25 @@ export function BoardCanvas() {
         host.innerHTML = '';
         app.canvas.style.width = '100%';
         app.canvas.style.height = 'auto';
-        app.canvas.style.maxWidth = '620px';
         app.canvas.style.display = 'block';
-        app.canvas.style.margin = '0 auto';
+        app.canvas.style.borderRadius = '4px';
         host.appendChild(app.canvas);
 
-        // 2.5D Tilted Board Root Container
         const root = new Container();
-        root.position.set(24, 20);
         app.stage.addChild(root);
 
-        // 2.5D Extruded Slab Thickness underneath the board
-        const slab = new Graphics();
-        slab.roundRect(-6, 14, BOARD_SIZE + 12, BOARD_SIZE * 0.86 + 18, 14);
-        slab.fill(0x0b0e14);
-        slab.stroke({ width: 2, color: 0xffb703, alpha: 0.45 });
-        root.addChild(slab);
+        // 2.5D Extruded Board Base Lip
+        const lip = new Graphics();
+        lip.roundRect(0, 8, BOARD_SIZE, BOARD_SIZE * PERSPECTIVE_Y + 6, 4);
+        lip.fill(0x1e1c1a);
+        root.addChild(lip);
 
         const boardLayer = new Container();
-        boardLayer.scale.set(1, 0.86); // Pure 2.5D angled foreshortening
+        boardLayer.scale.set(1, PERSPECTIVE_Y);
         root.addChild(boardLayer);
 
         const overlayLayer = new Container();
-        overlayLayer.scale.set(1, 0.86);
+        overlayLayer.scale.set(1, PERSPECTIVE_Y);
         root.addChild(overlayLayer);
 
         const pieceLayer = new Container();
@@ -82,7 +84,7 @@ export function BoardCanvas() {
         const vfxLayer = new Container();
         root.addChild(vfxLayer);
 
-        // Static 8x8 tiles
+        // 64 Classic Chess.com Green/Cream Tiles + Exact Inset Coordinates
         for (let rank = 7; rank >= 0; rank--) {
           for (let file = 0; file < 8; file++) {
             const sq = `${FILES[file]}${RANKS[rank]}` as Square;
@@ -92,44 +94,46 @@ export function BoardCanvas() {
 
             const tile = new Graphics();
             tile.rect(x, y, TILE_SIZE, TILE_SIZE);
-            tile.fill(isLight ? 0xd8dee9 : 0x232a38);
-            tile.eventMode = 'static';
-            tile.cursor = 'pointer';
-            tile.on('pointerdown', () => {
-              useGameStore.getState().selectSquare(sq);
-            });
+            tile.fill(isLight ? LIGHT_TILE : DARK_TILE);
+            if (interactive) {
+              tile.eventMode = 'static';
+              tile.cursor = 'pointer';
+              tile.on('pointerdown', () => {
+                useGameStore.getState().selectSquare(sq);
+              });
+            }
             boardLayer.addChild(tile);
 
-            // Coordinate labels on edges
+            // Chess.com inset rank coordinates (top-left of a-file)
             if (file === 0) {
               const rankText = new Text({
                 text: RANKS[rank],
                 style: new TextStyle({
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: '700',
-                  fill: isLight ? 0x232a38 : 0x94a3b8,
+                  fill: isLight ? DARK_TILE : LIGHT_TILE,
                 }),
               });
-              rankText.position.set(x + 4, y + 3);
+              rankText.position.set(x + 5, y + 4);
               boardLayer.addChild(rankText);
             }
+            // Chess.com inset file coordinates (bottom-right of 1-rank)
             if (rank === 0) {
               const fileText = new Text({
                 text: FILES[file],
                 style: new TextStyle({
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: '700',
-                  fill: isLight ? 0x232a38 : 0x94a3b8,
+                  fill: isLight ? DARK_TILE : LIGHT_TILE,
                 }),
               });
-              fileText.position.set(x + TILE_SIZE - 13, y + TILE_SIZE - 16);
+              fileText.position.set(x + TILE_SIZE - 14, y + TILE_SIZE - 18);
               boardLayer.addChild(fileText);
             }
           }
         }
 
         appRef.current = app;
-        boardLayerRef.current = boardLayer;
         overlayLayerRef.current = overlayLayer;
         pieceLayerRef.current = pieceLayer;
         vfxLayerRef.current = vfxLayer;
@@ -142,9 +146,8 @@ export function BoardCanvas() {
         appRef.current = null;
       }
     };
-  }, [selectSquare]);
+  }, [interactive]);
 
-  // Sync pieces, telegraphs, and VFX whenever game state changes
   useEffect(() => {
     const overlayLayer = overlayLayerRef.current;
     const pieceLayer = pieceLayerRef.current;
@@ -155,7 +158,7 @@ export function BoardCanvas() {
     pieceLayer.removeChildren();
     vfxLayer.removeChildren();
 
-    // 0. Last move highlight
+    // 1. Chess.com Yellow Last-Move Highlight (#FFFF33)
     const lastRecord = game.moveHistory[game.moveHistory.length - 1];
     if (lastRecord) {
       const fromSq = lastRecord.action.from;
@@ -164,108 +167,109 @@ export function BoardCanvas() {
         const { file, rank } = squareToCoords(sq);
         const hl = new Graphics();
         hl.rect(file * TILE_SIZE, (7 - rank) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-        hl.fill({ color: 0xffb703, alpha: 0.18 });
+        hl.fill({ color: HIGHLIGHT_YELLOW, alpha: 0.42 });
         overlayLayer.addChild(hl);
       });
     }
 
-    // 1. Selected square highlight
-    if (selectedSquare) {
+    // 2. Selected Square Highlight
+    if (selectedSquare && interactive) {
       const { file, rank } = squareToCoords(selectedSquare);
       const sel = new Graphics();
       sel.rect(file * TILE_SIZE, (7 - rank) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-      sel.fill({ color: 0xffb703, alpha: 0.35 });
-      sel.stroke({ width: 3, color: 0xffb703 });
+      sel.fill({ color: HIGHLIGHT_YELLOW, alpha: 0.52 });
       overlayLayer.addChild(sel);
     }
 
-    // 2. Legal move / Active / Ult telegraphs
-    for (const sq of legalTargets) {
-      const { file, rank } = squareToCoords(sq);
-      const x = file * TILE_SIZE;
-      const y = (7 - rank) * TILE_SIZE;
-      const g = new Graphics();
+    // 3. Legal Move Dots / Active (Cyan) / Ult (Crimson-Gold) Telegraphs
+    if (interactive) {
+      for (const sq of legalTargets) {
+        const { file, rank } = squareToCoords(sq);
+        const x = file * TILE_SIZE;
+        const y = (7 - rank) * TILE_SIZE;
+        const g = new Graphics();
 
-      if (actionMode === 'active') {
-        g.rect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        g.fill({ color: 0x00e5ff, alpha: 0.28 });
-        g.stroke({ width: 3, color: 0x00e5ff });
-      } else if (actionMode === 'ult') {
-        g.rect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        g.fill({ color: 0xff3b5c, alpha: 0.34 });
-        g.stroke({ width: 3, color: 0xffb703 });
-      } else {
-        g.circle(x + TILE_SIZE / 2, y + TILE_SIZE / 2, 11);
-        g.fill({ color: 0xffb703, alpha: 0.72 });
+        if (actionMode === 'active') {
+          g.rect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+          g.fill({ color: 0x00e5ff, alpha: 0.3 });
+          g.stroke({ width: 3.5, color: 0x00e5ff });
+        } else if (actionMode === 'ult') {
+          g.rect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+          g.fill({ color: 0xfa412d, alpha: 0.34 });
+          g.stroke({ width: 3.5, color: 0xffb703 });
+        } else {
+          const occupied = game.pieces.some((p) => p.square === sq);
+          if (occupied) {
+            g.circle(x + TILE_SIZE / 2, y + TILE_SIZE / 2, TILE_SIZE * 0.42);
+            g.stroke({ width: 6, color: 0x000000, alpha: 0.22 });
+          } else {
+            g.circle(x + TILE_SIZE / 2, y + TILE_SIZE / 2, 12);
+            g.fill({ color: 0x000000, alpha: 0.22 });
+          }
+        }
+        overlayLayer.addChild(g);
       }
-      overlayLayer.addChild(g);
     }
 
-    // 3. Render 2.5D Pieces with row-based depth sorting
+    // 4. Crisp 2.5D Pieces with Ground Drop Shadows & Status Badges
     for (const p of game.pieces) {
       const { file, rank } = squareToCoords(p.square);
       const cx = file * TILE_SIZE + TILE_SIZE / 2;
-      const cy = (7 - rank) * TILE_SIZE * 0.86 + (TILE_SIZE * 0.86) / 2;
+      const cy = (7 - rank) * TILE_SIZE * PERSPECTIVE_Y + (TILE_SIZE * PERSPECTIVE_Y) / 2;
 
       const container = new Container();
       container.position.set(cx, cy);
-      container.zIndex = 8 - rank; // Front pieces render over back pieces
+      container.zIndex = 8 - rank;
       container.eventMode = 'none';
 
-      // Ground drop shadow
+      // Soft 2.5D contact shadow
       const shadow = new Graphics();
-      shadow.ellipse(0, 14, 24, 10);
-      shadow.fill({ color: 0x000000, alpha: 0.45 });
+      shadow.ellipse(0, 18, 24, 9);
+      shadow.fill({ color: 0x000000, alpha: 0.32 });
       container.addChild(shadow);
 
-      // 2.5D Pedestal Base
+      // Raised 2.5D piece pedestal disc
       const base = new Graphics();
-      base.ellipse(0, 8, 22, 12);
-      base.fill(p.color === 'w' ? 0xf8fafc : 0x1e293b);
+      base.ellipse(0, 12, 21, 9);
+      base.fill(p.color === 'w' ? 0xffffff : 0x262421);
       base.stroke({
-        width: 2.5,
-        color: p.shielded ? 0x00e5ff : p.stunnedTurns > 0 ? 0xff3b5c : p.color === 'w' ? 0x475569 : 0xffb703,
+        width: 2,
+        color: p.shielded ? 0x00e5ff : p.stunnedTurns > 0 ? 0xfa412d : p.color === 'w' ? 0x333333 : 0x111111,
       });
       container.addChild(base);
 
-      // Piece Glyph elevated above pedestal
+      // High-contrast piece glyph
       const glyph = new Text({
         text: PIECE_GLYPHS[p.color][p.type],
         style: new TextStyle({
-          fontSize: 42,
-          fill: p.color === 'w' ? 0xffffff : 0x0f172a,
-          stroke: { color: p.color === 'w' ? 0x0f172a : 0xffb703, width: 3 },
-          dropShadow: { color: 0x000000, alpha: 0.5, blur: 4, distance: 3 },
+          fontSize: 52,
+          fill: p.color === 'w' ? 0xffffff : 0x1f1d1a,
+          stroke: { color: p.color === 'w' ? 0x1f1d1a : 0xffffff, width: 2.5 },
+          dropShadow: { color: 0x000000, alpha: 0.35, blur: 3, distance: 2 },
         }),
       });
-      glyph.anchor.set(0.5, 0.65);
-      glyph.position.set(0, 2);
+      glyph.anchor.set(0.5, 0.62);
+      glyph.position.set(0, 4);
       container.addChild(glyph);
 
-      // Shield Aura Ring
       if (p.shielded) {
         const ring = new Graphics();
-        ring.circle(0, -4, 28);
-        ring.stroke({ width: 3, color: 0x00e5ff, alpha: 0.85 });
+        ring.circle(0, -2, 31);
+        ring.stroke({ width: 3, color: 0x00e5ff, alpha: 0.9 });
         container.addChild(ring);
       }
 
-      // Stun Indicator
       if (p.stunnedTurns > 0) {
-        const stunBadge = new Text({
-          text: '⚡',
-          style: new TextStyle({ fontSize: 18 }),
-        });
-        stunBadge.anchor.set(0.5);
-        stunBadge.position.set(18, -22);
-        container.addChild(stunBadge);
+        const stunDot = new Graphics();
+        stunDot.circle(20, -22, 8);
+        stunDot.fill(0xfa412d);
+        container.addChild(stunDot);
       }
 
-      // Active Cooldown Pip
       if (p.activeCooldown > 0) {
         const cdBg = new Graphics();
-        cdBg.circle(-18, -18, 9);
-        cdBg.fill(0x12151c);
+        cdBg.circle(-20, -20, 10);
+        cdBg.fill(0x262421);
         cdBg.stroke({ width: 1.5, color: 0x00e5ff });
         container.addChild(cdBg);
 
@@ -274,30 +278,34 @@ export function BoardCanvas() {
           style: new TextStyle({ fontSize: 11, fontWeight: '700', fill: 0x00e5ff }),
         });
         cdText.anchor.set(0.5);
-        cdText.position.set(-18, -18);
+        cdText.position.set(-20, -20);
         container.addChild(cdText);
       }
 
       pieceLayer.addChild(container);
     }
 
-    // 4. VFX Ring on Ult or Capture
+    // 5. Crisp VFX Shockwave Ring on Capture / Active / Ult
     for (const ev of game.lastEvents) {
-      if ((ev.type === 'ult' || ev.type === 'capture') && ev.to) {
+      if ((ev.type === 'ult' || ev.type === 'capture' || ev.type === 'active') && ev.to) {
         const { file, rank } = squareToCoords(ev.to);
         const cx = file * TILE_SIZE + TILE_SIZE / 2;
-        const cy = (7 - rank) * TILE_SIZE * 0.86 + (TILE_SIZE * 0.86) / 2;
+        const cy = (7 - rank) * TILE_SIZE * PERSPECTIVE_Y + (TILE_SIZE * PERSPECTIVE_Y) / 2;
         const burst = new Graphics();
-        burst.circle(cx, cy, ev.type === 'ult' ? 42 : 26);
-        burst.stroke({ width: ev.type === 'ult' ? 5 : 3, color: ev.type === 'ult' ? 0xffb703 : 0xff3b5c, alpha: 0.9 });
+        burst.circle(cx, cy, ev.type === 'ult' ? 46 : 30);
+        burst.stroke({
+          width: ev.type === 'ult' ? 5 : 3.5,
+          color: ev.type === 'ult' ? 0xffb703 : ev.type === 'active' ? 0x00e5ff : 0xfa412d,
+          alpha: 0.9,
+        });
         vfxLayer.addChild(burst);
       }
     }
-  }, [game, selectedSquare, actionMode, legalTargets]);
+  }, [game, selectedSquare, actionMode, legalTargets, interactive]);
 
   return (
-    <div className="relative w-full flex items-center justify-center select-none">
-      <div ref={hostRef} className="w-full max-w-[620px] rounded-2xl overflow-hidden" />
+    <div className="w-full select-none">
+      <div ref={hostRef} className="w-full" />
     </div>
   );
 }
