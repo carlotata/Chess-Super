@@ -297,11 +297,12 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
           if (anim.progress >= 1) animsRef.current.delete(p.id);
         }
 
+        const isSelected = interactive && selectedSquare === p.square;
         drawHeroPiece2D({
           ctx,
           x: px,
-          y: py,
-          scale: popScale,
+          y: isSelected ? py - 6 : py,
+          scale: isSelected ? popScale * 1.07 : popScale,
           type: p.type,
           heroId: p.heroId,
           color: p.color,
