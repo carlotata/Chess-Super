@@ -1,4 +1,5 @@
-import { Check, Flame, Shield, Sparkles, Swords, Zap } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Flame, Shield, Swords, Zap } from 'lucide-react';
 import { PIECE_ARCHETYPES } from '../engine/loadouts';
 import type { PieceType } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
@@ -24,101 +25,137 @@ const GLYPHS: Record<PieceType, string> = {
 export function DraftScreen() {
   const loadout = useGameStore((s) => s.loadout);
   const opponent = useGameStore((s) => s.opponent);
-  const mode = useGameStore((s) => s.mode);
   const setLoadoutChoice = useGameStore((s) => s.setLoadoutChoice);
   const launchDraftedMatch = useGameStore((s) => s.launchDraftedMatch);
   const setScreen = useGameStore((s) => s.setScreen);
 
+  const [focusedPiece, setFocusedPiece] = useState<PieceType>('q');
+  const choices = PIECE_ARCHETYPES[focusedPiece];
+  const selectedId = loadout[focusedPiece];
+
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-      {/* Draft Header */}
-      <div className="rounded-3xl bg-[#1A1F2B] border border-[#FFB703]/40 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-[#FFB703]">
-            <Sparkles className="w-3.5 h-3.5" /> Pre-Match Superpower Draft • {mode.toUpperCase()}
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white">
-            Draft Your Squad vs. <span className="text-[#00E5FF]">{opponent.name}</span>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      {/* Top Matchup Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-white">
+            Draft your squad
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Choose each piece&apos;s superpower archetype before entering the 3D/2.5D arena.
+          <p className="text-sm text-slate-400 mt-1">
+            Opponent: <span className="text-white font-semibold">{opponent.name}</span> ({opponent.rating} ELO)
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-3">
           <button
             onClick={() => setScreen('hub')}
-            className="px-4 py-2.5 rounded-xl bg-[#12151C] border border-slate-700 text-xs font-bold text-slate-300 hover:border-slate-500 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#181C26] border border-white/10 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
           >
-            Cancel
+            Back
           </button>
           <button
             onClick={launchDraftedMatch}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#FFB703] text-slate-950 font-black text-sm hover:brightness-110 transition cursor-pointer shadow-lg shadow-[#FFB703]/20"
+            className="px-6 py-2.5 rounded-xl bg-[#FFB703] text-[#12151C] font-extrabold text-sm inline-flex items-center gap-2 hover:brightness-105 transition cursor-pointer"
           >
-            <Swords className="w-4 h-4" /> LOCK IN &amp; PLAY
+            <Swords className="w-4 h-4" /> Lock in &amp; start
           </button>
         </div>
       </div>
 
-      {/* 6-Piece Archetype Picker Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* 6-Slot Horizontal Champion Selector Strip */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
         {PIECE_ORDER.map((type) => {
-          const choices = PIECE_ARCHETYPES[type];
-          const selectedId = loadout[type];
+          const isFocused = focusedPiece === type;
+          const chosen = PIECE_ARCHETYPES[type].find((a) => a.id === loadout[type]);
           return (
-            <div
+            <button
               key={type}
-              className="rounded-2xl bg-[#1A1F2B] border border-slate-800 p-4 space-y-3"
+              onClick={() => setFocusedPiece(type)}
+              className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                isFocused
+                  ? 'bg-[#232A38] border-[#FFB703] text-white'
+                  : 'bg-[#181C26] border-white/[0.06] text-slate-300 hover:border-white/20'
+              }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-black text-white text-base">{PIECE_NAMES[type]}</span>
-                <span className="w-9 h-9 rounded-lg bg-[#12151C] border border-slate-700 flex items-center justify-center text-2xl">
-                  {GLYPHS[type]}
-                </span>
+                <span className="text-2xl leading-none">{GLYPHS[type]}</span>
+                <span className="text-xs font-bold">{PIECE_NAMES[type]}</span>
+              </div>
+              <div className="mt-2 text-[11px] font-medium text-[#FFB703] truncate">
+                {chosen?.name}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Spotlight Side-by-Side Archetype Comparison */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {choices.map((arch) => {
+          const isSelected = selectedId === arch.id;
+          return (
+            <button
+              key={arch.id}
+              onClick={() => setLoadoutChoice(focusedPiece, arch.id)}
+              className={`text-left p-6 rounded-2xl border transition cursor-pointer space-y-5 ${
+                isSelected
+                  ? 'bg-[#181C26] border-[#FFB703] shadow-lg shadow-[#FFB703]/10'
+                  : 'bg-[#181C26]/60 border-white/[0.08] hover:border-white/20'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xl font-display font-bold text-white">{arch.name}</h3>
+                    <span
+                      className="text-xs px-2 py-0.5 rounded-md font-semibold"
+                      style={{ backgroundColor: `${arch.accent}20`, color: arch.accent }}
+                    >
+                      {arch.tag}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {PIECE_NAMES[focusedPiece]} archetype
+                  </p>
+                </div>
+
+                <div
+                  className={`w-6 h-6 rounded-full flex items-center justify-center border ${
+                    isSelected
+                      ? 'bg-[#FFB703] border-[#FFB703] text-[#12151C]'
+                      : 'border-white/20 text-transparent'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </div>
               </div>
 
-              <div className="space-y-2">
-                {choices.map((arch) => {
-                  const active = selectedId === arch.id;
-                  return (
-                    <button
-                      key={arch.id}
-                      onClick={() => setLoadoutChoice(type, arch.id)}
-                      className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
-                        active
-                          ? 'bg-[#12151C] border-[#FFB703] ring-1 ring-[#FFB703]/40'
-                          : 'bg-[#12151C]/60 border-slate-800 hover:border-slate-600'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                          {arch.name}
-                          <span
-                            className="text-[10px] px-1.5 py-0.5 rounded font-black uppercase"
-                            style={{ backgroundColor: `${arch.accent}22`, color: arch.accent }}
-                          >
-                            {arch.tag}
-                          </span>
-                        </span>
-                        {active && <Check className="w-4 h-4 text-[#FFB703]" />}
-                      </div>
-                      <div className="space-y-0.5 text-[11px] text-slate-400">
-                        <div className="flex items-center gap-1">
-                          <Shield className="w-3 h-3 text-slate-400 shrink-0" /> {arch.passiveBonus}
-                        </div>
-                        <div className="flex items-center gap-1 text-[#00E5FF]">
-                          <Zap className="w-3 h-3 shrink-0" /> {arch.activeLabel}
-                        </div>
-                        <div className="flex items-center gap-1 text-[#FFB703]">
-                          <Flame className="w-3 h-3 shrink-0" /> {arch.ultLabel}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="space-y-3 text-sm">
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#12151C]">
+                  <Shield className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs text-slate-400">Passive</div>
+                    <div className="text-slate-100 font-medium">{arch.passiveBonus}</div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#12151C]">
+                  <Zap className="w-4 h-4 text-[#00E5FF] mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs text-[#00E5FF]">Active ability</div>
+                    <div className="text-slate-100 font-medium">{arch.activeLabel}</div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3 p-3 rounded-xl bg-[#12151C]">
+                  <Flame className="w-4 h-4 text-[#FFB703] mt-0.5 shrink-0" />
+                  <div>
+                    <div className="text-xs text-[#FFB703]">Ultimate (100% energy)</div>
+                    <div className="text-slate-100 font-medium">{arch.ultLabel}</div>
+                  </div>
+                </div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

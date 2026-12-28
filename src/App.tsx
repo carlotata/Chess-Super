@@ -34,21 +34,21 @@ export function App() {
   }, [initStats]);
 
   return (
-    <div className="min-h-screen bg-[#12151C] text-slate-100 flex flex-col md:flex-row">
-      {/* Desktop Chess.com-style Left Rail */}
-      <aside className="hidden md:flex md:flex-col w-56 shrink-0 bg-[#0E1117] border-r border-slate-800/80 p-4 justify-between">
-        <div className="space-y-6">
+    <div className="min-h-screen arena-backdrop text-[#E6ECF5] flex flex-col md:flex-row">
+      {/* Desktop Slim Tactical Rail */}
+      <aside className="hidden md:flex md:flex-col w-52 shrink-0 bg-[#0B0D12] border-r border-white/[0.06] justify-between select-none">
+        <div>
           <button
             onClick={() => setScreen('hub')}
-            className="flex items-center gap-2.5 px-2 cursor-pointer"
+            className="w-full flex items-center gap-3 px-5 py-5 border-b border-white/[0.06] cursor-pointer hover:bg-white/[0.02] transition"
           >
-            <RookieSprite state="idle" size={34} />
-            <span className="font-black tracking-tight text-lg">
-              CHESS <span className="text-[#FFB703]">SUPER</span>
+            <RookieSprite state="idle" size={32} />
+            <span className="font-display font-extrabold text-lg tracking-tight text-white">
+              Chess Super
             </span>
           </button>
 
-          <nav className="space-y-1.5">
+          <nav className="py-3">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = screen === item.id;
@@ -56,13 +56,16 @@ export function App() {
                 <button
                   key={item.id}
                   onClick={() => setScreen(item.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
+                  className={`relative w-full flex items-center gap-3 px-5 py-3 text-sm font-semibold transition cursor-pointer ${
                     active
-                      ? 'bg-[#FFB703] text-slate-950'
-                      : 'text-slate-300 hover:bg-[#1A1F2B] hover:text-white'
+                      ? 'text-white bg-white/[0.05]'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.02]'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  {active && (
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r bg-[#FFB703]" />
+                  )}
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#FFB703]' : ''}`} />
                   {item.label}
                 </button>
               );
@@ -70,61 +73,66 @@ export function App() {
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-slate-800 pt-4">
+        <div className="p-4 border-t border-white/[0.06] space-y-2.5">
           <button
             onClick={toggleMute}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#1A1F2B] text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] transition cursor-pointer"
           >
-            {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-[#FFB703]" />}
-            {muted ? 'Audio Muted' : 'Audio On'}
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-[#FFB703]" />}
+            {muted ? 'Sound off' : 'Sound on'}
           </button>
 
           {user.isGuest ? (
             <button
               onClick={() => setAuthModalOpen(true)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#00E5FF]/15 border border-[#00E5FF]/40 text-xs font-black text-[#00E5FF] cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-[#181C26] border border-white/10 text-xs font-semibold text-white hover:border-[#FFB703]/60 transition cursor-pointer"
             >
-              <LogIn className="w-4 h-4" /> Sign In (Guest)
+              <LogIn className="w-4 h-4 text-[#FFB703]" />
+              Sign in (Guest)
             </button>
           ) : (
-            <button
-              onClick={signOut}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#1A1F2B] text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
-            >
-              <span className="truncate">{user.username}</span>
-              <LogOut className="w-3.5 h-3.5 text-slate-400" />
-            </button>
+            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#181C26] border border-white/[0.06]">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white truncate">{user.username}</div>
+                <div className="text-[11px] font-mono-num text-[#FFB703]">{user.rating} ELO</div>
+              </div>
+              <button
+                onClick={signOut}
+                title="Sign out"
+                className="p-1.5 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
         </div>
       </aside>
 
-      {/* Mobile Top Header */}
-      <header className="md:hidden sticky top-0 z-20 backdrop-blur-md bg-[#0E1117]/90 border-b border-slate-800 px-4 h-14 flex items-center justify-between">
-        <button onClick={() => setScreen('hub')} className="flex items-center gap-2 cursor-pointer">
+      {/* Mobile Top Bar */}
+      <header className="md:hidden sticky top-0 z-20 bg-[#0B0D12]/95 backdrop-blur border-b border-white/[0.06] px-4 h-14 flex items-center justify-between">
+        <button onClick={() => setScreen('hub')} className="flex items-center gap-2.5 cursor-pointer">
           <RookieSprite state="idle" size={28} />
-          <span className="font-black text-base">
-            CHESS <span className="text-[#FFB703]">SUPER</span>
-          </span>
+          <span className="font-display font-extrabold text-base text-white">Chess Super</span>
         </button>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setAuthModalOpen(true)}
-            className="px-2.5 py-1 rounded-lg bg-[#1A1F2B] border border-slate-700 text-xs font-bold text-[#FFB703]"
+            className="px-3 py-1.5 rounded-lg bg-[#181C26] border border-white/10 text-xs font-semibold text-white"
           >
-            {user.isGuest ? 'Guest' : user.username}
+            {user.isGuest ? 'Sign in' : user.username}
           </button>
           <button
             onClick={toggleMute}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="p-2 rounded-lg bg-[#1A1F2B] border border-slate-700"
+            className="p-2 rounded-lg bg-[#181C26] border border-white/10"
           >
             {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-[#FFB703]" />}
           </button>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 pb-20 md:pb-6">
+      {/* Main Stage */}
+      <main className="flex-1 min-w-0 pb-20 md:pb-8">
         {screen === 'hub' && <PlayHub />}
         {screen === 'draft' && <DraftScreen />}
         {screen === 'play' && <BattleArena />}
@@ -134,7 +142,7 @@ export function App() {
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-[#0E1117]/95 border-t border-slate-800 grid grid-cols-4 py-2">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-[#0B0D12]/95 backdrop-blur border-t border-white/[0.06] grid grid-cols-4 py-2">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = screen === item.id;
@@ -142,7 +150,7 @@ export function App() {
             <button
               key={item.id}
               onClick={() => setScreen(item.id)}
-              className={`flex flex-col items-center gap-0.5 text-[11px] font-bold ${
+              className={`flex flex-col items-center gap-1 text-[11px] font-semibold ${
                 active ? 'text-[#FFB703]' : 'text-slate-400'
               }`}
             >
