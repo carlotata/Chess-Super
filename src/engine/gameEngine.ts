@@ -9,6 +9,7 @@ import {
   oppositeColor,
   squareToCoords,
 } from './boardUtils';
+import { DEFAULT_LOADOUT, type LoadoutSelection } from './loadouts';
 import type {
   Color,
   EngineAction,
@@ -33,7 +34,10 @@ const KING_DIRS = [
 const DIAG_DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const;
 const ORTHO_DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
 
-export function createInitialState(): GameState {
+export function createInitialState(
+  whiteLoadout: LoadoutSelection = DEFAULT_LOADOUT,
+  blackLoadout: LoadoutSelection = DEFAULT_LOADOUT,
+): GameState {
   const pieces: PieceEntity[] = [];
   const backRank: PieceType[] = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
 
@@ -42,6 +46,7 @@ export function createInitialState(): GameState {
     pieces.push({
       id: `w-${type}-${fileIdx}`,
       type,
+      heroId: whiteLoadout[type],
       color: 'w',
       square: `${f}1`,
       activeCooldown: 0,
@@ -52,6 +57,7 @@ export function createInitialState(): GameState {
     pieces.push({
       id: `w-p-${fileIdx}`,
       type: 'p',
+      heroId: whiteLoadout.p,
       color: 'w',
       square: `${f}2`,
       activeCooldown: 0,
@@ -62,6 +68,7 @@ export function createInitialState(): GameState {
     pieces.push({
       id: `b-p-${fileIdx}`,
       type: 'p',
+      heroId: blackLoadout.p,
       color: 'b',
       square: `${f}7`,
       activeCooldown: 0,
@@ -72,6 +79,7 @@ export function createInitialState(): GameState {
     pieces.push({
       id: `b-${type}-${fileIdx}`,
       type,
+      heroId: blackLoadout[type],
       color: 'b',
       square: `${f}8`,
       activeCooldown: 0,
@@ -501,8 +509,13 @@ export function applyAction(state: GameState, action: EngineAction): GameState {
         mover.square = action.to;
         mover.hasMoved = true;
         const baseGain = 25;
-        const bishopBonus = mover.type === 'b' ? 15 : 0; // Bishop Passive: Prism
-        addUltEnergy(pieces, ultEnergy, mover.color, baseGain + bishopBonus, mover.square);
+        const heroBonus =
+          mover.heroId === 'p-berserker'
+            ? 20
+            : mover.heroId === 'n-deathknight' || mover.heroId === 'q-empress' || mover.type === 'b'
+              ? 15
+              : 0;
+        addUltEnergy(pieces, ultEnergy, mover.color, baseGain + heroBonus, mover.square);
         events.push({ type: 'capture', from: action.from, to: action.to, pieceType: mover.type, color: mover.color });
         notation = `${mover.type.toUpperCase()}x${action.to}`;
       }
@@ -557,12 +570,25 @@ export function applyAction(state: GameState, action: EngineAction): GameState {
       addUltEnergy(pieces, ultEnergy, actor.color, 15, actor.square);
       notation = `P:${PIECE_KITS.p.active.name}->${action.target}`;
     } else if (actor.type === 'n') {
-      // Double Hop: jump now and grant second hop
       actor.square = action.target;
       actor.hasMoved = true;
-      doubleHopPieceId = actor.id;
-      addUltEnergy(pieces, ultEnergy, actor.color, 10, actor.square);
-      notation = `N:${PIECE_KITS.n.active.name}->${action.target}`;
+      if (actor.heroId === 'n-deathknight') {
+        // Death Knight Active: Frost Step (L-Jump + freeze/stun 1 adjacent enemy)
+        const adjEnemy = pieces.find(
+          (p) => p.color !== actor.color && p.type !== 'r' && isAdjacent(actor.square, p.square),
+        );
+        if (adjEnemy) {
+          adjEnemy.stunnedTurns = 1;
+          events.push({ type: 'stun', to: adjEnemy.square, color: adjEnemy.color, label: 'Frost Step!' });
+          addUltEnergy(pieces, ultEnergy, actor.color, 15, actor.square); // Soul Harvest
+        }
+        notation = `N:FrostStep->${action.target}`;
+      } else {
+        // Templar Active: Double Hop
+        doubleHopPieceId = actor.id;
+        addUltEnergy(pieces, ultEnergy, actor.color, 10, actor.square);
+        notation = `N:${PIECE_KITS.n.active.name}->${action.target}`;
+      }
     } else if (actor.type === 'b') {
       // Phase Step
       const target = getPieceAt(pieces, action.target);
@@ -618,6 +644,7 @@ export function applyAction(state: GameState, action: EngineAction): GameState {
 
     if (actor.type === 'p') {
       actor.type = action.promotion ?? 'r';
+      if (actor.heroId === 'p-berserker') actor.shielded = true;
       notation = `ULT:Promote(${actor.type.toUpperCase()})`;
     } else if (actor.type === 'n') {
       const target = getPieceAt(pieces, action.target);
@@ -631,13 +658,17 @@ export function applyAction(state: GameState, action: EngineAction): GameState {
       } else {
         actor.square = action.target;
       }
-      for (const p of pieces) {
-        if (p.color !== actor.color && p.type !== 'r' && isAdjacent(actor.square, p.square)) {
-          p.stunnedTurns = 1;
-          events.push({ type: 'stun', to: p.square, color: p.color });
+      if (actor.heroId === 'n-templar') {
+        actor.shielded = true;
+      } else {
+        for (const p of pieces) {
+          if (p.color !== actor.color && p.type !== 'r' && isAdjacent(actor.square, p.square)) {
+            p.stunnedTurns = 1;
+            events.push({ type: 'stun', to: p.square, color: p.color });
+          }
         }
       }
-      notation = `ULT:MeteorLeap->${action.target}`;
+      notation = actor.heroId === 'n-templar' ? `ULT:RadiantLeap->${action.target}` : `ULT:LichStampede->${action.target}`;
     } else if (actor.type === 'b') {
       const target = getPieceAt(pieces, action.target);
       if (target && target.color !== actor.color) {

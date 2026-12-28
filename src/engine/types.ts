@@ -5,6 +5,7 @@ export type Square = string; // e.g., 'e4'
 export interface PieceEntity {
   id: string;
   type: PieceType;
+  heroId: string;
   color: Color;
   square: Square;
   activeCooldown: number;

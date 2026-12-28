@@ -3,7 +3,7 @@ import { PIECE_KITS, ULT_MAX } from '../engine/abilities';
 import { squareToCoords } from '../engine/boardUtils';
 import { PIECE_ARCHETYPES } from '../engine/loadouts';
 import type { GameState, PieceEntity } from '../engine/types';
-import { useGameStore, type ActionMode } from '../store/gameStore';
+import type { ActionMode } from '../store/gameStore';
 
 interface HeroTriggerPanelProps {
   piece: PieceEntity;
@@ -28,25 +28,32 @@ export function HeroTriggerPanel({
   onSelectMode,
 }: HeroTriggerPanelProps) {
   const kit = PIECE_KITS[piece.type];
-  const loadout = useGameStore((s) => s.loadout);
-  const draftedArchetype = PIECE_ARCHETYPES[piece.type].find((a) => a.id === loadout[piece.type]);
+  const draftedArchetype =
+    PIECE_ARCHETYPES[piece.type].find((a) => a.id === piece.heroId) ?? PIECE_ARCHETYPES[piece.type][0];
+  const heroAccent = draftedArchetype.accent;
   const { rank } = squareToCoords(piece.square);
   const pastMidline = piece.color === 'w' ? rank >= 4 : rank <= 3;
   const ultReady = game.ultEnergy[piece.color] >= ULT_MAX;
 
   return (
-    <div className="space-y-3.5">
+    <div
+      className="space-y-3.5 p-3 rounded-xl bg-[#0F1218]/60 border transition"
+      style={{ borderColor: `${heroAccent}44` }}
+    >
       {/* Hero Header */}
       <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
         <div>
           <div className="text-base font-display font-bold text-white flex items-center gap-2">
-            {kit.title}
-            <span className="text-[11px] font-mono-clock px-1.5 py-0.5 rounded bg-white/[0.07] text-[#F5A623] uppercase">
+            {draftedArchetype.name}
+            <span
+              className="text-[11px] font-mono-clock px-1.5 py-0.5 rounded uppercase"
+              style={{ backgroundColor: `${heroAccent}22`, color: heroAccent }}
+            >
               {piece.square}
             </span>
           </div>
           <div className="text-xs text-slate-400">
-            {draftedArchetype ? `${draftedArchetype.name} • ${kit.role}` : kit.role}
+            {kit.title} • {draftedArchetype.tag}
           </div>
         </div>
         {piece.shielded && (

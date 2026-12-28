@@ -173,7 +173,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     pushSlug('play');
     set({
       screen: 'play',
-      game: createInitialState(),
+      game: createInitialState(get().loadout),
       selectedSquare: null,
       actionMode: 'move',
       legalTargets: [],

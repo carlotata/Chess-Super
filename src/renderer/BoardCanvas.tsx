@@ -1,417 +1,130 @@
 import { useEffect, useRef } from 'react';
-import * as THREE from 'three';
 import { FILES, RANKS, squareToCoords } from '../engine/boardUtils';
+import { getHeroById } from '../engine/loadouts';
 import type { Square } from '../engine/types';
 import { useGameStore } from '../store/gameStore';
-import { createSculptedPieceMesh } from './pieceMesh3D';
+import { drawHeroPiece2D } from './heroArt2D';
+
+const BOARD_PX = 640;
+const TILE = BOARD_PX / 8;
+const PERSPECTIVE_Y = 0.92;
+const CANVAS_W = BOARD_PX + 16;
+const CANVAS_H = Math.round(BOARD_PX * PERSPECTIVE_Y) + 28;
+const PAD_X = 8;
+const PAD_Y = 8;
 
 interface PieceAnim {
-  mesh: THREE.Group;
+  pieceId: string;
   startX: number;
-  startZ: number;
+  startY: number;
   targetX: number;
-  targetZ: number;
+  targetY: number;
   arcHeight: number;
+  color: string;
   progress: number;
   duration: number;
 }
 
-interface VfxSpark {
-  mesh: THREE.Mesh;
+interface Spark {
+  x: number;
+  y: number;
   vx: number;
   vy: number;
-  vz: number;
+  color: string;
   life: number;
   maxLife: number;
+  size: number;
 }
 
-interface VfxRing {
-  mesh: THREE.Mesh;
+interface Shockwave {
+  x: number;
+  y: number;
+  color: string;
   life: number;
   maxLife: number;
-  maxScale: number;
+  maxRadius: number;
 }
 
 /**
- * 2.5D-Locked Three.js Board (1:1 Chess.com Classic Green/Cream #EBECD0 / #739552).
- * Synchronous WebGL init guarantees instant rendering with sculpted Staunton pieces,
- * dramatic parabolic leap/slide animations, shockwave rings, and spark bursts.
+ * Pure 2.5D HiDPI Canvas Board Renderer.
+ * Zero WebGL/Three.js overhead, 0ms instant first-frame render, locked 60-120 FPS,
+ * unique per-hero 2.5D character art, motion trails, shockwave rings, and micro-shake.
  */
 export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const piecesGroupRef = useRef<THREE.Group | null>(null);
-  const overlayGroupRef = useRef<THREE.Group | null>(null);
-  const vfxGroupRef = useRef<THREE.Group | null>(null);
-
-  const prevCoordsRef = useRef<Map<string, { x: number; z: number }>>(new Map());
-  const animsRef = useRef<PieceAnim[]>([]);
-  const sparksRef = useRef<VfxSpark[]>([]);
-  const ringsRef = useRef<VfxRing[]>([]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prevPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const animsRef = useRef<Map<string, PieceAnim>>(new Map());
+  const sparksRef = useRef<Spark[]>([]);
+  const ringsRef = useRef<Shockwave[]>([]);
   const shakeRef = useRef<number>(0);
+  const hoverSqRef = useRef<Square | null>(null);
 
   const game = useGameStore((s) => s.game);
   const selectedSquare = useGameStore((s) => s.selectedSquare);
   const actionMode = useGameStore((s) => s.actionMode);
   const legalTargets = useGameStore((s) => s.legalTargets);
 
+  // Trigger dramatic animations & VFX when game state updates
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
-
-    const width = container.clientWidth || 640;
-    const height = Math.round(width * 0.94);
-
-    const scene = new THREE.Scene();
-    // Properly framed 2.5D-locked tactical camera with generous margin around all 4 corners
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-    const baseCamPos = new THREE.Vector3(0, 14.8, 7.8);
-    camera.position.copy(baseCamPos);
-    camera.lookAt(0, -0.1, 0.1);
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = 'auto';
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.borderRadius = '4px';
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    // Balanced studio lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-    const key = new THREE.DirectionalLight(0xffffff, 1.15);
-    key.position.set(5, 15, 8);
-    scene.add(key);
-    const rimGold = new THREE.PointLight(0xffb703, 1.2, 24);
-    rimGold.position.set(-6, 5, -6);
-    scene.add(rimGold);
-
-    // Carved obsidian frame with subtle molten-gold accent trim (Chess Super signature)
-    const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(8.42, 0.34, 8.42),
-      new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.65, metalness: 0.18 }),
-    );
-    frame.position.y = -0.22;
-    scene.add(frame);
-
-    const goldRim = new THREE.Mesh(
-      new THREE.BoxGeometry(8.52, 0.05, 8.52),
-      new THREE.MeshStandardMaterial({ color: 0xf5a623, roughness: 0.35, metalness: 0.72 }),
-    );
-    goldRim.position.y = -0.06;
-    scene.add(goldRim);
-
-    // 64 Warm Parchment (#E8E2D2) & Tactical Slate (#3D4859) Tiles
-    const tileMeshes: THREE.Mesh[] = [];
-    const tileGeo = new THREE.BoxGeometry(1, 0.1, 1);
-    const lightMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.72, metalness: 0.04 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x3d4859, roughness: 0.72, metalness: 0.08 });
-
-    for (let rank = 0; rank < 8; rank++) {
-      for (let file = 0; file < 8; file++) {
-        const isLight = (file + rank) % 2 === 1;
-        const sq = `${FILES[file]}${RANKS[rank]}` as Square;
-        const tile = new THREE.Mesh(tileGeo, isLight ? lightMat : darkMat);
-        tile.position.set(file - 3.5, -0.05, 3.5 - rank);
-        tile.userData = { square: sq };
-        scene.add(tile);
-        tileMeshes.push(tile);
-      }
-    }
-
-    const overlayGroup = new THREE.Group();
-    const piecesGroup = new THREE.Group();
-    const vfxGroup = new THREE.Group();
-    scene.add(overlayGroup, piecesGroup, vfxGroup);
-    overlayGroupRef.current = overlayGroup;
-    piecesGroupRef.current = piecesGroup;
-    vfxGroupRef.current = vfxGroup;
-
-    // Hover reticle
-    const hoverReticle = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.98, 0.98),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18 }),
-    );
-    hoverReticle.rotation.x = -Math.PI / 2;
-    hoverReticle.position.y = 0.011;
-    hoverReticle.visible = false;
-    scene.add(hoverReticle);
-
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    const setPointer = (e: PointerEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (!interactive) return;
-      setPointer(e);
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(tileMeshes);
-      if (hits.length > 0) {
-        hoverReticle.position.x = hits[0].object.position.x;
-        hoverReticle.position.z = hits[0].object.position.z;
-        hoverReticle.visible = true;
-      } else {
-        hoverReticle.visible = false;
-      }
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (!interactive) return;
-      setPointer(e);
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(tileMeshes);
-      if (hits.length > 0) {
-        const sq = hits[0].object.userData.square as Square | undefined;
-        if (sq) useGameStore.getState().selectSquare(sq);
-      }
-    };
-
-    renderer.domElement.addEventListener('pointermove', onPointerMove);
-    renderer.domElement.addEventListener('pointerdown', onPointerDown);
-
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let lastTime = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      rafId = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-
-      // Animate piece leaps/slides
-      const anims = animsRef.current;
-      for (let i = anims.length - 1; i >= 0; i--) {
-        const a = anims[i];
-        a.progress = Math.min(1, a.progress + dt / a.duration);
-        const t = 1 - Math.pow(1 - a.progress, 3);
-        const arc = Math.sin(a.progress * Math.PI) * a.arcHeight;
-        a.mesh.position.set(
-          a.startX + (a.targetX - a.startX) * t,
-          arc,
-          a.startZ + (a.targetZ - a.startZ) * t,
-        );
-        const pop = 1 + Math.sin(a.progress * Math.PI) * 0.14;
-        a.mesh.scale.setScalar(a.progress < 0.9 ? pop : 1);
-        if (a.progress >= 1) {
-          a.mesh.position.set(a.targetX, 0, a.targetZ);
-          a.mesh.scale.setScalar(1);
-          anims.splice(i, 1);
-        }
-      }
-
-      // Animate 3D shockwave rings
-      const rings = ringsRef.current;
-      for (let i = rings.length - 1; i >= 0; i--) {
-        const r = rings[i];
-        r.life += dt;
-        const p = Math.min(1, r.life / r.maxLife);
-        r.mesh.scale.setScalar(0.5 + p * r.maxScale);
-        (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.92 * (1 - p));
-        if (p >= 1) {
-          vfxGroup.remove(r.mesh);
-          rings.splice(i, 1);
-        }
-      }
-
-      // Animate 3D spark bursts
-      const sparks = sparksRef.current;
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.life += dt;
-        const p = Math.min(1, s.life / s.maxLife);
-        s.mesh.position.x += s.vx * dt;
-        s.mesh.position.y += s.vy * dt;
-        s.mesh.position.z += s.vz * dt;
-        s.vy -= 9.5 * dt;
-        s.mesh.scale.setScalar(Math.max(0.01, 1 - p));
-        if (p >= 1) {
-          vfxGroup.remove(s.mesh);
-          sparks.splice(i, 1);
-        }
-      }
-
-      // Micro camera shake + Ult punch-in
-      if (!reducedMotion && shakeRef.current > 0) {
-        shakeRef.current = Math.max(0, shakeRef.current - dt * 3.8);
-        const mag = shakeRef.current * 0.22;
-        camera.position.set(
-          baseCamPos.x + (Math.random() - 0.5) * mag,
-          baseCamPos.y - shakeRef.current * 0.45,
-          baseCamPos.z + (Math.random() - 0.5) * mag,
-        );
-        camera.lookAt(0, -0.15, 0.15);
-      } else {
-        camera.position.copy(baseCamPos);
-      }
-
-      renderer.render(scene, camera);
-    };
-    rafId = requestAnimationFrame(tick);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      renderer.domElement.removeEventListener('pointermove', onPointerMove);
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      renderer.dispose();
-    };
-  }, [interactive]);
-
-  // Sync pieces, overlays, dramatic movement, and VFX
-  useEffect(() => {
-    const piecesGroup = piecesGroupRef.current;
-    const overlayGroup = overlayGroupRef.current;
-    const vfxGroup = vfxGroupRef.current;
-    if (!piecesGroup || !overlayGroup || !vfxGroup) return;
-
-    while (piecesGroup.children.length > 0) piecesGroup.remove(piecesGroup.children[0]);
-    while (overlayGroup.children.length > 0) overlayGroup.remove(overlayGroup.children[0]);
-    animsRef.current = [];
-
-    // 1. Chess.com Yellow Last-Move Highlight
-    const lastRecord = game.moveHistory[game.moveHistory.length - 1];
-    if (lastRecord) {
-      const fromSq = lastRecord.action.from;
-      const toSq = lastRecord.action.kind === 'move' ? lastRecord.action.to : lastRecord.action.target;
-      [fromSq, toSq].forEach((sq) => {
-        const { file, rank } = squareToCoords(sq);
-        const hl = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.99, 0.99),
-          new THREE.MeshBasicMaterial({ color: 0xffff33, transparent: true, opacity: 0.42 }),
-        );
-        hl.rotation.x = -Math.PI / 2;
-        hl.position.set(file - 3.5, 0.008, 3.5 - rank);
-        overlayGroup.add(hl);
-      });
-    }
-
-    // 2. Selected Square
-    if (selectedSquare && interactive) {
-      const { file, rank } = squareToCoords(selectedSquare);
-      const sel = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.99, 0.99),
-        new THREE.MeshBasicMaterial({ color: 0xffff33, transparent: true, opacity: 0.55 }),
-      );
-      sel.rotation.x = -Math.PI / 2;
-      sel.position.set(file - 3.5, 0.01, 3.5 - rank);
-      overlayGroup.add(sel);
-    }
-
-    // 3. Legal Moves / Active / Ult Telegraphs
-    if (interactive) {
-      for (const sq of legalTargets) {
-        const { file, rank } = squareToCoords(sq);
-        const x = file - 3.5;
-        const z = 3.5 - rank;
-        if (actionMode === 'active' || actionMode === 'ult') {
-          const color = actionMode === 'active' ? 0x00e5ff : 0xfa412d;
-          const tileOverlay = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.94, 0.94),
-            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.36 }),
-          );
-          tileOverlay.rotation.x = -Math.PI / 2;
-          tileOverlay.position.set(x, 0.013, z);
-          overlayGroup.add(tileOverlay);
-        } else {
-          const occupied = game.pieces.some((p) => p.square === sq);
-          const geo = occupied ? new THREE.RingGeometry(0.32, 0.43, 24) : new THREE.CircleGeometry(0.16, 18);
-          const dot = new THREE.Mesh(
-            geo,
-            new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26, side: THREE.DoubleSide }),
-          );
-          dot.rotation.x = -Math.PI / 2;
-          dot.position.set(x, 0.014, z);
-          overlayGroup.add(dot);
-        }
-      }
-    }
-
-    // 4. Sculpted 3D Pieces + Dramatic Movement
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const nextCoords = new Map<string, { x: number; z: number }>();
+    const nextPos = new Map<string, { x: number; y: number }>();
 
     for (const p of game.pieces) {
       const { file, rank } = squareToCoords(p.square);
-      const targetX = file - 3.5;
-      const targetZ = 3.5 - rank;
-      nextCoords.set(p.id, { x: targetX, z: targetZ });
+      const tx = PAD_X + file * TILE + TILE / 2;
+      const ty = PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y + (TILE * PERSPECTIVE_Y) / 2;
+      nextPos.set(p.id, { x: tx, y: ty });
 
-      const mesh = createSculptedPieceMesh({
-        type: p.type,
-        color: p.color,
-        shielded: p.shielded,
-        stunned: p.stunnedTurns > 0,
-      });
-
-      const prev = prevCoordsRef.current.get(p.id);
-      if (!reducedMotion && prev && (Math.abs(prev.x - targetX) > 0.05 || Math.abs(prev.z - targetZ) > 0.05)) {
-        mesh.position.set(prev.x, 0, prev.z);
-        animsRef.current.push({
-          mesh,
+      const prev = prevPosRef.current.get(p.id);
+      if (!reducedMotion && prev && (Math.abs(prev.x - tx) > 2 || Math.abs(prev.y - ty) > 2)) {
+        const hero = getHeroById(p.heroId);
+        animsRef.current.set(p.id, {
+          pieceId: p.id,
           startX: prev.x,
-          startZ: prev.z,
-          targetX,
-          targetZ,
-          arcHeight: p.type === 'n' ? 1.15 : 0.45,
+          startY: prev.y,
+          targetX: tx,
+          targetY: ty,
+          arcHeight: p.type === 'n' ? 46 : 20,
+          color: hero?.accent ?? '#F5A623',
           progress: 0,
-          duration: 0.24,
+          duration: 0.22,
         });
-      } else {
-        mesh.position.set(targetX, 0, targetZ);
       }
-      piecesGroup.add(mesh);
     }
-    prevCoordsRef.current = nextCoords;
+    prevPosRef.current = nextPos;
 
-    // 5. Dramatic 3D VFX Shockwaves & Sparks
     if (!reducedMotion) {
       for (const ev of game.lastEvents) {
         if (!ev.to) continue;
         if (ev.type === 'capture' || ev.type === 'active' || ev.type === 'ult' || ev.type === 'shield-break') {
           const { file, rank } = squareToCoords(ev.to);
-          const x = file - 3.5;
-          const z = 3.5 - rank;
+          const cx = PAD_X + file * TILE + TILE / 2;
+          const cy = PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y + (TILE * PERSPECTIVE_Y) / 2;
           const color =
-            ev.type === 'ult' ? 0xffb703 : ev.type === 'active' || ev.type === 'shield-break' ? 0x00e5ff : 0xfa412d;
+            ev.type === 'ult' ? '#F5A623' : ev.type === 'active' || ev.type === 'shield-break' ? '#22D3EE' : '#F43F5E';
 
-          const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.24, 0.4, 24),
-            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
-          );
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.set(x, 0.04, z);
-          vfxGroup.add(ring);
           ringsRef.current.push({
-            mesh: ring,
+            x: cx,
+            y: cy,
+            color,
             life: 0,
-            maxLife: ev.type === 'ult' ? 0.6 : 0.38,
-            maxScale: ev.type === 'ult' ? 3.4 : 1.8,
+            maxLife: ev.type === 'ult' ? 0.55 : 0.35,
+            maxRadius: ev.type === 'ult' ? 92 : 52,
           });
 
-          const sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
-          const sparkMat = new THREE.MeshBasicMaterial({ color });
-          const count = ev.type === 'ult' ? 20 : 12;
+          const count = ev.type === 'ult' ? 22 : 12;
           for (let i = 0; i < count; i++) {
             const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
-            const spd = (ev.type === 'ult' ? 4.2 : 2.6) + Math.random() * 1.5;
-            const spark = new THREE.Mesh(sparkGeo, sparkMat);
-            spark.position.set(x, 0.4, z);
-            vfxGroup.add(spark);
+            const spd = (ev.type === 'ult' ? 240 : 150) + Math.random() * 90;
             sparksRef.current.push({
-              mesh: spark,
+              x: cx,
+              y: cy,
               vx: Math.cos(angle) * spd,
-              vy: 2.8 + Math.random() * 2.4,
-              vz: Math.sin(angle) * spd,
+              vy: Math.sin(angle) * spd - 60,
+              color,
               life: 0,
-              maxLife: 0.45 + Math.random() * 0.2,
+              maxLife: 0.38 + Math.random() * 0.2,
+              size: ev.type === 'ult' ? 4.5 : 3.2,
             });
           }
 
@@ -420,11 +133,252 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
         }
       }
     }
+  }, [game]);
+
+  // 60-120 FPS Pure 2.5D Render Loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = CANVAS_W * dpr;
+    canvas.height = CANVAS_H * dpr;
+
+    let lastTime = performance.now();
+    let rafId = 0;
+
+    const render = (now: number) => {
+      rafId = requestAnimationFrame(render);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+      // Micro screen-shake
+      if (shakeRef.current > 0) {
+        shakeRef.current = Math.max(0, shakeRef.current - dt * 4.5);
+        const mag = shakeRef.current * 7;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      // 2.5D Extruded Obsidian Frame & Gold Lip
+      const boardH = BOARD_PX * PERSPECTIVE_Y;
+      ctx.fillStyle = '#0B0E14';
+      ctx.beginPath();
+      ctx.roundRect(2, 6, BOARD_PX + 12, boardH + 18, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 166, 35, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 64 Warm Parchment (#E8E2D2) & Tactical Slate (#3D4859) Tiles
+      for (let rank = 7; rank >= 0; rank--) {
+        for (let file = 0; file < 8; file++) {
+          const isLight = (file + rank) % 2 === 1;
+          const tx = PAD_X + file * TILE;
+          const ty = PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y;
+          const th = TILE * PERSPECTIVE_Y;
+
+          ctx.fillStyle = isLight ? '#E8E2D2' : '#3D4859';
+          ctx.fillRect(tx, ty, TILE, th);
+
+          // Inset coordinates
+          if (file === 0) {
+            ctx.fillStyle = isLight ? '#3D4859' : '#E8E2D2';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText(RANKS[rank], tx + 4, ty + 13);
+          }
+          if (rank === 0) {
+            ctx.fillStyle = isLight ? '#3D4859' : '#E8E2D2';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText(FILES[file], tx + TILE - 11, ty + th - 4);
+          }
+        }
+      }
+
+      // Last-Move Gold Highlight
+      const lastRecord = game.moveHistory[game.moveHistory.length - 1];
+      if (lastRecord) {
+        const fromSq = lastRecord.action.from;
+        const toSq = lastRecord.action.kind === 'move' ? lastRecord.action.to : lastRecord.action.target;
+        [fromSq, toSq].forEach((sq) => {
+          const { file, rank } = squareToCoords(sq);
+          ctx.fillStyle = 'rgba(245, 166, 35, 0.34)';
+          ctx.fillRect(PAD_X + file * TILE, PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y, TILE, TILE * PERSPECTIVE_Y);
+        });
+      }
+
+      // Hover Highlight
+      if (interactive && hoverSqRef.current) {
+        const { file, rank } = squareToCoords(hoverSqRef.current);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(
+          PAD_X + file * TILE + 1,
+          PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y + 1,
+          TILE - 2,
+          TILE * PERSPECTIVE_Y - 2,
+        );
+      }
+
+      // Selected Square
+      if (interactive && selectedSquare) {
+        const { file, rank } = squareToCoords(selectedSquare);
+        ctx.fillStyle = 'rgba(245, 166, 35, 0.45)';
+        ctx.fillRect(PAD_X + file * TILE, PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y, TILE, TILE * PERSPECTIVE_Y);
+      }
+
+      // Legal Move / Active / Ult Telegraphs
+      if (interactive) {
+        for (const sq of legalTargets) {
+          const { file, rank } = squareToCoords(sq);
+          const tx = PAD_X + file * TILE;
+          const ty = PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y;
+          const th = TILE * PERSPECTIVE_Y;
+
+          if (actionMode === 'active' || actionMode === 'ult') {
+            ctx.fillStyle = actionMode === 'active' ? 'rgba(34, 211, 238, 0.28)' : 'rgba(244, 63, 94, 0.32)';
+            ctx.fillRect(tx + 2, ty + 2, TILE - 4, th - 4);
+            ctx.strokeStyle = actionMode === 'active' ? '#22D3EE' : '#F5A623';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(tx + 2, ty + 2, TILE - 4, th - 4);
+          } else {
+            const occupied = game.pieces.some((p) => p.square === sq);
+            ctx.beginPath();
+            if (occupied) {
+              ctx.strokeStyle = 'rgba(15, 18, 24, 0.4)';
+              ctx.lineWidth = 5;
+              ctx.arc(tx + TILE / 2, ty + th / 2, 28, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = 'rgba(15, 18, 24, 0.32)';
+              ctx.arc(tx + TILE / 2, ty + th / 2, 10, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      // Sort pieces back-to-front by rank for true 2.5D depth overlap
+      const sortedPieces = [...game.pieces].sort(
+        (a, b) => squareToCoords(b.square).rank - squareToCoords(a.square).rank,
+      );
+
+      for (const p of sortedPieces) {
+        const { file, rank } = squareToCoords(p.square);
+        let px = PAD_X + file * TILE + TILE / 2;
+        let py = PAD_Y + (7 - rank) * TILE * PERSPECTIVE_Y + (TILE * PERSPECTIVE_Y) / 2;
+        let popScale = 1;
+
+        const anim = animsRef.current.get(p.id);
+        if (anim) {
+          anim.progress = Math.min(1, anim.progress + dt / anim.duration);
+          const ease = 1 - Math.pow(1 - anim.progress, 3);
+          const arc = Math.sin(anim.progress * Math.PI) * anim.arcHeight;
+          px = anim.startX + (anim.targetX - anim.startX) * ease;
+          py = anim.startY + (anim.targetY - anim.startY) * ease - arc;
+          popScale = 1 + Math.sin(anim.progress * Math.PI) * 0.16;
+
+          // Hero-colored motion trail
+          ctx.strokeStyle = anim.color;
+          ctx.globalAlpha = 0.55 * (1 - anim.progress);
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(anim.startX, anim.startY);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          if (anim.progress >= 1) animsRef.current.delete(p.id);
+        }
+
+        drawHeroPiece2D({
+          ctx,
+          x: px,
+          y: py,
+          scale: popScale,
+          type: p.type,
+          heroId: p.heroId,
+          color: p.color,
+          shielded: p.shielded,
+          stunned: p.stunnedTurns > 0,
+          cooldown: p.activeCooldown,
+        });
+      }
+
+      // Shockwave Rings
+      for (let i = ringsRef.current.length - 1; i >= 0; i--) {
+        const r = ringsRef.current[i];
+        r.life += dt;
+        const p = Math.min(1, r.life / r.maxLife);
+        ctx.strokeStyle = r.color;
+        ctx.globalAlpha = 1 - p;
+        ctx.lineWidth = 5 * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 12 + p * r.maxRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        if (p >= 1) ringsRef.current.splice(i, 1);
+      }
+
+      // Spark Bursts
+      for (let i = sparksRef.current.length - 1; i >= 0; i--) {
+        const s = sparksRef.current[i];
+        s.life += dt;
+        const p = Math.min(1, s.life / s.maxLife);
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 320 * dt;
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = 1 - p;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size * (1 - p * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (p >= 1) sparksRef.current.splice(i, 1);
+      }
+
+      ctx.restore();
+    };
+
+    rafId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(rafId);
   }, [game, selectedSquare, actionMode, legalTargets, interactive]);
+
+  const getSquareFromEvent = (e: React.PointerEvent<HTMLCanvasElement>): Square | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * CANVAS_W - PAD_X;
+    const y = ((e.clientY - rect.top) / rect.height) * CANVAS_H - PAD_Y;
+    const file = Math.floor(x / TILE);
+    const rank = 7 - Math.floor(y / (TILE * PERSPECTIVE_Y));
+    if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
+    return `${FILES[file]}${RANKS[rank]}` as Square;
+  };
 
   return (
     <div className="w-full select-none">
-      <div ref={mountRef} className={`w-full ${interactive ? 'cursor-pointer' : ''}`} />
+      <canvas
+        ref={canvasRef}
+        onPointerMove={(e) => {
+          if (interactive) hoverSqRef.current = getSquareFromEvent(e);
+        }}
+        onPointerLeave={() => {
+          hoverSqRef.current = null;
+        }}
+        onPointerDown={(e) => {
+          if (!interactive) return;
+          const sq = getSquareFromEvent(e);
+          if (sq) useGameStore.getState().selectSquare(sq);
+        }}
+        className={`w-full h-auto block ${interactive ? 'cursor-pointer' : ''}`}
+      />
     </div>
   );
 }

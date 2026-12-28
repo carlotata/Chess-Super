@@ -9,11 +9,16 @@ import {
   isKingInCheck,
 } from '../gameEngine';
 import { getPieceAt } from '../boardUtils';
-import type { GameState } from '../types';
+import type { GameState, PieceEntity } from '../types';
 
-function makeCustomState(overrides: Partial<GameState>): GameState {
+type TestPiece = Omit<PieceEntity, 'heroId'> & { heroId?: string };
+
+function makeCustomState(overrides: Omit<Partial<GameState>, 'pieces'> & { pieces?: TestPiece[] }): GameState {
+  const pieces: PieceEntity[] = (overrides.pieces ?? []).map((p) => ({
+    ...p,
+    heroId: p.heroId ?? `${p.type}-default`,
+  }));
   return {
-    pieces: [],
     turn: 'w',
     ultEnergy: { w: 0, b: 0 },
     doubleHopPieceId: null,
@@ -23,6 +28,7 @@ function makeCustomState(overrides: Partial<GameState>): GameState {
     moveHistory: [],
     lastEvents: [],
     ...overrides,
+    pieces,
   };
 }
 
