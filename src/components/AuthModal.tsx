@@ -15,22 +15,23 @@ export function AuthModal() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    signIn(username || 'SuperGM_Player', email);
+    signIn(username || 'Player', email);
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-[8px] bg-[#262421] border border-white/10 p-6 space-y-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-xl bg-[#171B24] border border-white/10 p-6 space-y-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-xl font-extrabold text-white">Chess Super Account</h3>
-            <p className="text-xs text-white/60">
-              Sign in for Ranked Ladder &amp; Online Matchmaking, or play offline as Guest.
+            <h3 className="text-xl font-display font-bold text-white">Chess Super Account</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Sign in for Ranked tracking &amp; Online Rooms, or play offline as Guest.
             </p>
           </div>
           <button
             onClick={() => setOpen(false)}
-            className="p-1.5 rounded bg-black/30 text-white/60 hover:text-white cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 rounded-lg bg-[#0F1218] text-slate-400 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -38,29 +39,29 @@ export function AuthModal() {
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-xs font-bold text-white/80 mb-1">Username</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">Username</label>
             <input
               type="text"
               required
-              placeholder="e.g. Magnus_Ult"
+              placeholder="Enter username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-[5px] bg-black/30 border border-white/10 text-sm text-white focus:outline-none focus:border-[#81B64C]"
+              className="w-full h-11 px-3.5 rounded-lg bg-[#0F1218] border border-white/10 text-sm text-white focus:outline-none focus:border-[#F5A623]"
             />
           </div>
           <div>
-            <label className="block text-xs font-bold text-white/80 mb-1">Email (optional)</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">Email (optional)</label>
             <input
               type="email"
-              placeholder="you@chesssuper.gg"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-[5px] bg-black/30 border border-white/10 text-sm text-white focus:outline-none focus:border-[#81B64C]"
+              className="w-full h-11 px-3.5 rounded-lg bg-[#0F1218] border border-white/10 text-sm text-white focus:outline-none focus:border-[#F5A623]"
             />
           </div>
           <button
             type="submit"
-            className="w-full py-3 text-sm font-extrabold cc-btn-green flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full h-11 text-sm cs-btn-primary flex items-center justify-center gap-2 cursor-pointer"
           >
             <LogIn className="w-4 h-4" /> Sign In &amp; Unlock Ranked
           </button>
@@ -68,9 +69,9 @@ export function AuthModal() {
 
         <button
           onClick={continueAsGuest}
-          className="w-full py-2.5 text-sm font-bold cc-btn-secondary flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full h-11 text-sm cs-btn-secondary flex items-center justify-center gap-2 cursor-pointer"
         >
-          <UserCheck className="w-4 h-4 text-[#81B64C]" /> Continue Offline as Guest
+          <UserCheck className="w-4 h-4 text-[#22D3EE]" /> Continue Offline as Guest
         </button>
       </div>
     </div>

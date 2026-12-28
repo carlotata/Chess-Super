@@ -200,21 +200,33 @@ export function BattleArena() {
               </div>
             )
           ) : moveRows.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">No moves played yet.</div>
+            <div className="p-5 rounded-xl bg-[#0F1218]/60 border border-white/[0.08] text-center space-y-1.5">
+              <div className="text-sm font-bold text-white">No moves yet</div>
+              <p className="text-xs text-slate-400">
+                Make your opening move or trigger a Hero ability to populate the battle log.
+              </p>
+            </div>
           ) : (
-            <div className="space-y-1">
-              {moveRows.map((row, idx) => (
-                <div
-                  key={row.num}
-                  className={`grid grid-cols-[36px_1fr_1fr] h-8 items-center px-3 rounded text-xs font-mono-clock ${
-                    idx % 2 === 1 ? 'bg-white/[0.03]' : ''
-                  }`}
-                >
-                  <span className="text-slate-500">{row.num}.</span>
-                  <span className="text-white font-semibold truncate">{row.white ?? ''}</span>
-                  <span className="text-slate-300 truncate">{row.black ?? ''}</span>
-                </div>
-              ))}
+            <div className="rounded-xl bg-[#0F1218]/60 border border-white/[0.08] overflow-hidden">
+              <div className="grid grid-cols-[40px_1fr_1fr] px-3 py-2 border-b border-white/[0.08] text-[11px] font-bold text-slate-400">
+                <span>#</span>
+                <span>White</span>
+                <span>Black</span>
+              </div>
+              <div className="divide-y divide-white/[0.04]">
+                {moveRows.map((row, idx) => (
+                  <div
+                    key={row.num}
+                    className={`grid grid-cols-[40px_1fr_1fr] h-9 items-center px-3 text-xs font-mono-clock ${
+                      idx % 2 === 1 ? 'bg-white/[0.02]' : ''
+                    }`}
+                  >
+                    <span className="text-slate-500">{row.num}.</span>
+                    <span className="text-white font-semibold truncate">{row.white ?? ''}</span>
+                    <span className="text-slate-300 truncate">{row.black ?? ''}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
