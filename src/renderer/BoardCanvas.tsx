@@ -45,6 +45,34 @@ interface Shockwave {
   maxRadius: number;
 }
 
+interface EnergyBeam {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface SlashArc {
+  x: number;
+  y: number;
+  color: string;
+  angle: number;
+  life: number;
+  maxLife: number;
+}
+
+interface FloatingCallout {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 /**
  * Pure 2.5D HiDPI Canvas Board Renderer.
  * Zero WebGL/Three.js overhead, 0ms instant first-frame render, locked 60-120 FPS,
@@ -56,6 +84,11 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
   const animsRef = useRef<Map<string, PieceAnim>>(new Map());
   const sparksRef = useRef<Spark[]>([]);
   const ringsRef = useRef<Shockwave[]>([]);
+  const beamsRef = useRef<EnergyBeam[]>([]);
+  const slashesRef = useRef<SlashArc[]>([]);
+  const calloutsRef = useRef<FloatingCallout[]>([]);
+  const flashRef = useRef<{ alpha: number; color: string }>({ alpha: 0, color: '#F5A623' });
+  const hitStopRef = useRef<number>(0);
   const shakeRef = useRef<number>(0);
   const hoverSqRef = useRef<Square | null>(null);
 
@@ -108,28 +141,73 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
             y: cy,
             color,
             life: 0,
-            maxLife: ev.type === 'ult' ? 0.55 : 0.35,
-            maxRadius: ev.type === 'ult' ? 92 : 52,
+            maxLife: ev.type === 'ult' ? 0.6 : 0.36,
+            maxRadius: ev.type === 'ult' ? 105 : 56,
           });
 
-          const count = ev.type === 'ult' ? 22 : 12;
+          // Directional Energy Beam for Active/Ult with from -> to
+          if ((ev.type === 'ult' || ev.type === 'active') && ev.from && ev.from !== ev.to) {
+            const fc = squareToCoords(ev.from);
+            beamsRef.current.push({
+              x1: PAD_X + fc.file * TILE + TILE / 2,
+              y1: PAD_Y + (7 - fc.rank) * TILE * PERSPECTIVE_Y + (TILE * PERSPECTIVE_Y) / 2,
+              x2: cx,
+              y2: cy,
+              color,
+              life: 0,
+              maxLife: ev.type === 'ult' ? 0.45 : 0.28,
+            });
+          }
+
+          // Dramatic Slash Arc on Capture
+          if (ev.type === 'capture') {
+            slashesRef.current.push({
+              x: cx,
+              y: cy,
+              color: '#F43F5E',
+              angle: -Math.PI / 4 + (Math.random() - 0.5) * 0.6,
+              life: 0,
+              maxLife: 0.26,
+            });
+            hitStopRef.current = 0.045;
+          }
+
+          // Floating Tactical Combat Callout
+          if (ev.label || ev.type === 'ult' || ev.type === 'shield-break') {
+            calloutsRef.current.push({
+              x: cx,
+              y: cy - 24,
+              text: ev.label ?? (ev.type === 'ult' ? 'ULTIMATE!' : 'SHIELD BREAK!'),
+              color,
+              life: 0,
+              maxLife: 0.95,
+            });
+          }
+
+          const count = ev.type === 'ult' ? 28 : 14;
           for (let i = 0; i < count; i++) {
             const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
-            const spd = (ev.type === 'ult' ? 240 : 150) + Math.random() * 90;
+            const spd = (ev.type === 'ult' ? 280 : 170) + Math.random() * 100;
             sparksRef.current.push({
               x: cx,
               y: cy,
               vx: Math.cos(angle) * spd,
-              vy: Math.sin(angle) * spd - 60,
+              vy: Math.sin(angle) * spd - 70,
               color,
               life: 0,
-              maxLife: 0.38 + Math.random() * 0.2,
-              size: ev.type === 'ult' ? 4.5 : 3.2,
+              maxLife: 0.42 + Math.random() * 0.22,
+              size: ev.type === 'ult' ? 4.8 : 3.4,
             });
           }
 
-          if (ev.type === 'ult') shakeRef.current = 1.0;
-          else if (ev.type === 'capture') shakeRef.current = 0.55;
+          if (ev.type === 'ult') {
+            shakeRef.current = 1.0;
+            hitStopRef.current = 0.07;
+            flashRef.current = { alpha: 0.26, color: '#F5A623' };
+          } else if (ev.type === 'capture') {
+            shakeRef.current = 0.6;
+            flashRef.current = { alpha: 0.14, color: '#F43F5E' };
+          }
         }
       }
     }
@@ -151,8 +229,15 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
 
     const render = (now: number) => {
       rafId = requestAnimationFrame(render);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+
+      // Hit-stop impact freeze frames (briefly freezes VFX/anims for maximum punch)
+      if (hitStopRef.current > 0) {
+        hitStopRef.current = Math.max(0, hitStopRef.current - rawDt);
+        return;
+      }
+      const dt = rawDt;
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -312,6 +397,52 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
         });
       }
 
+      // Additive Glowing VFX Pass (Beams, Slash Arcs, Shockwaves, Sparks)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Energy Beams
+      for (let i = beamsRef.current.length - 1; i >= 0; i--) {
+        const b = beamsRef.current[i];
+        b.life += dt;
+        const p = Math.min(1, b.life / b.maxLife);
+        ctx.strokeStyle = b.color;
+        ctx.globalAlpha = (1 - p) * 0.85;
+        ctx.lineWidth = 14 * (1 - p * 0.6);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
+
+        // White-hot inner beam core
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4 * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
+        if (p >= 1) beamsRef.current.splice(i, 1);
+      }
+
+      // Capture Slash Arcs
+      for (let i = slashesRef.current.length - 1; i >= 0; i--) {
+        const sl = slashesRef.current[i];
+        sl.life += dt;
+        const p = Math.min(1, sl.life / sl.maxLife);
+        ctx.save();
+        ctx.translate(sl.x, sl.y);
+        ctx.rotate(sl.angle);
+        ctx.strokeStyle = sl.color;
+        ctx.globalAlpha = 1 - p;
+        ctx.lineWidth = 8 * (1 - p * 0.5);
+        ctx.beginPath();
+        ctx.arc(0, 0, 32 + p * 12, -Math.PI * 0.4, Math.PI * 0.4);
+        ctx.stroke();
+        ctx.restore();
+        if (p >= 1) slashesRef.current.splice(i, 1);
+      }
+
       // Shockwave Rings
       for (let i = ringsRef.current.length - 1; i >= 0; i--) {
         const r = ringsRef.current[i];
@@ -319,11 +450,10 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
         const p = Math.min(1, r.life / r.maxLife);
         ctx.strokeStyle = r.color;
         ctx.globalAlpha = 1 - p;
-        ctx.lineWidth = 5 * (1 - p * 0.5);
+        ctx.lineWidth = 6 * (1 - p * 0.5);
         ctx.beginPath();
         ctx.arc(r.x, r.y, 12 + p * r.maxRadius, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.globalAlpha = 1;
         if (p >= 1) ringsRef.current.splice(i, 1);
       }
 
@@ -334,14 +464,42 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
         const p = Math.min(1, s.life / s.maxLife);
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        s.vy += 320 * dt;
+        s.vy += 340 * dt;
         ctx.fillStyle = s.color;
         ctx.globalAlpha = 1 - p;
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.size * (1 - p * 0.5), 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 1;
         if (p >= 1) sparksRef.current.splice(i, 1);
+      }
+      ctx.restore();
+
+      // Impact Screen Flash
+      if (flashRef.current.alpha > 0.005) {
+        ctx.fillStyle = flashRef.current.color;
+        ctx.globalAlpha = flashRef.current.alpha;
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.globalAlpha = 1;
+        flashRef.current.alpha = Math.max(0, flashRef.current.alpha - dt * 1.4);
+      }
+
+      // Floating Tactical Combat Callouts
+      for (let i = calloutsRef.current.length - 1; i >= 0; i--) {
+        const c = calloutsRef.current[i];
+        c.life += dt;
+        const p = Math.min(1, c.life / c.maxLife);
+        const cy = c.y - p * 34;
+        ctx.save();
+        ctx.globalAlpha = p < 0.7 ? 1 : (1 - p) / 0.3;
+        ctx.font = '800 13px "Syne", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#0F1218';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(c.text, c.x, cy);
+        ctx.fillStyle = c.color;
+        ctx.fillText(c.text, c.x, cy);
+        ctx.restore();
+        if (p >= 1) calloutsRef.current.splice(i, 1);
       }
 
       ctx.restore();
