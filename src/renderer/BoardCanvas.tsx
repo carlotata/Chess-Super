@@ -62,11 +62,11 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
     const height = Math.round(width * 0.94);
 
     const scene = new THREE.Scene();
-    // High-angle 2.5D-locked tactical camera (zero occlusion, crisp 2.5D depth)
-    const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 80);
-    const baseCamPos = new THREE.Vector3(0, 12.2, 6.2);
+    // Properly framed 2.5D-locked tactical camera with generous margin around all 4 corners
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
+    const baseCamPos = new THREE.Vector3(0, 14.8, 7.8);
     camera.position.copy(baseCamPos);
-    camera.lookAt(0, -0.15, 0.15);
+    camera.lookAt(0, -0.1, 0.1);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
