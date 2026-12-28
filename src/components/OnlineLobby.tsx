@@ -1,16 +1,36 @@
 import { useState } from 'react';
-import { Globe, KeyRound, Plus, Swords } from 'lucide-react';
+import { Check, Copy, Globe, KeyRound, Plus, Swords } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
+
+function getInitialRoomFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  return (params.get('room') ?? '').toUpperCase().slice(0, 8);
+}
 
 export function OnlineLobby() {
   const openDraftForMatch = useGameStore((s) => s.openDraftForMatch);
-  const [roomCode, setRoomCode] = useState('');
+  const [roomCode, setRoomCode] = useState(getInitialRoomFromUrl);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const handleCreateRoom = () => {
     const code = Math.random().toString(36).substring(2, 8).toUpperCase();
     setCreatedCode(code);
     setRoomCode(code);
+    window.history.replaceState({ screen: 'online' }, '', `/online?room=${code}`);
+  };
+
+  const handleCopyInvite = async () => {
+    if (!createdCode) return;
+    const url = `${window.location.origin}/online?room=${createdCode}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard permission errors
+    }
   };
 
   return (
@@ -63,23 +83,32 @@ export function OnlineLobby() {
           </div>
 
           {createdCode && (
-            <div className="p-3 rounded-lg bg-[#0F1218] border border-[#22D3EE]/30 text-xs text-slate-300 flex items-center justify-between">
+            <div className="p-3 rounded-lg bg-[#0F1218] border border-[#22D3EE]/30 text-xs text-slate-300 flex items-center justify-between gap-2">
               <span>
-                Room created: <strong className="font-mono-clock text-[#22D3EE]">{createdCode}</strong>
+                Room: <strong className="font-mono-clock text-[#22D3EE]">{createdCode}</strong>
               </span>
-              <button
-                onClick={() =>
-                  openDraftForMatch('online', 'tactical', {
-                    name: `Room ${createdCode}`,
-                    rating: 1200,
-                    badge: 'ROOM',
-                    isBot: true,
-                  })
-                }
-                className="text-[#F5A623] font-bold hover:underline cursor-pointer"
-              >
-                Launch →
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => void handleCopyInvite()}
+                  className="inline-flex items-center gap-1 text-slate-300 hover:text-white cursor-pointer"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? 'Copied' : 'Copy Link'}
+                </button>
+                <button
+                  onClick={() =>
+                    openDraftForMatch('online', 'tactical', {
+                      name: `Room ${createdCode}`,
+                      rating: 1200,
+                      badge: 'ROOM',
+                      isBot: true,
+                    })
+                  }
+                  className="text-[#F5A623] font-bold hover:underline cursor-pointer"
+                >
+                  Launch →
+                </button>
+              </div>
             </div>
           )}
         </div>

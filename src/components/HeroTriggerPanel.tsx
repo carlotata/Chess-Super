@@ -1,8 +1,9 @@
 import { Crosshair, Crown, Flame, Shield, Sparkles, Swords, Zap } from 'lucide-react';
 import { PIECE_KITS, ULT_MAX } from '../engine/abilities';
 import { squareToCoords } from '../engine/boardUtils';
+import { PIECE_ARCHETYPES } from '../engine/loadouts';
 import type { GameState, PieceEntity } from '../engine/types';
-import type { ActionMode } from '../store/gameStore';
+import { useGameStore, type ActionMode } from '../store/gameStore';
 
 interface HeroTriggerPanelProps {
   piece: PieceEntity;
@@ -27,6 +28,8 @@ export function HeroTriggerPanel({
   onSelectMode,
 }: HeroTriggerPanelProps) {
   const kit = PIECE_KITS[piece.type];
+  const loadout = useGameStore((s) => s.loadout);
+  const draftedArchetype = PIECE_ARCHETYPES[piece.type].find((a) => a.id === loadout[piece.type]);
   const { rank } = squareToCoords(piece.square);
   const pastMidline = piece.color === 'w' ? rank >= 4 : rank <= 3;
   const ultReady = game.ultEnergy[piece.color] >= ULT_MAX;
@@ -42,7 +45,9 @@ export function HeroTriggerPanel({
               {piece.square}
             </span>
           </div>
-          <div className="text-xs text-slate-400">{kit.role}</div>
+          <div className="text-xs text-slate-400">
+            {draftedArchetype ? `${draftedArchetype.name} • ${kit.role}` : kit.role}
+          </div>
         </div>
         {piece.shielded && (
           <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#22D3EE]/15 text-[#22D3EE]">

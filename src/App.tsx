@@ -9,7 +9,7 @@ import { PlayHub } from './components/PlayHub';
 import { RankedLadder } from './components/RankedLadder';
 import { RookieSprite } from './renderer/RookieSprite';
 import { useAuthStore } from './store/authStore';
-import { useGameStore, type AppScreen } from './store/gameStore';
+import { screenFromPath, useGameStore, type AppScreen } from './store/gameStore';
 
 const NAV_ITEMS: { id: AppScreen; label: string; icon: typeof Play }[] = [
   { id: 'hub', label: 'Play', icon: Play },
@@ -31,6 +31,12 @@ export function App() {
 
   useEffect(() => {
     void initStats();
+    const onPopState = () => {
+      const next = screenFromPath(window.location.pathname);
+      useGameStore.setState({ screen: next });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [initStats]);
 
   return (

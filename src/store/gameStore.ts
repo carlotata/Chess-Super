@@ -20,6 +20,33 @@ export type ActionMode = 'move' | 'active' | 'ult';
 export type AppScreen = 'hub' | 'draft' | 'play' | 'online' | 'ranked' | 'codex';
 export type RookieAnimState = 'idle' | 'charge' | 'slam' | 'taunt';
 
+export const SCREEN_SLUGS: Record<AppScreen, string> = {
+  hub: '/',
+  draft: '/draft',
+  play: '/play',
+  online: '/online',
+  ranked: '/ranked',
+  codex: '/codex',
+};
+
+export function screenFromPath(pathname: string): AppScreen {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/draft')) return 'draft';
+  if (clean.startsWith('/play')) return 'play';
+  if (clean.startsWith('/online')) return 'online';
+  if (clean.startsWith('/ranked')) return 'ranked';
+  if (clean.startsWith('/codex')) return 'codex';
+  return 'hub';
+}
+
+function pushSlug(screen: AppScreen, customPath?: string) {
+  if (typeof window === 'undefined') return;
+  const target = customPath ?? SCREEN_SLUGS[screen];
+  if (window.location.pathname + window.location.search !== target) {
+    window.history.pushState({ screen }, '', target);
+  }
+}
+
 export interface OpponentInfo {
   name: string;
   rating: number;
@@ -69,7 +96,7 @@ function getAIWorker(): Worker | null {
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
-  screen: 'hub',
+  screen: typeof window !== 'undefined' ? screenFromPath(window.location.pathname) : 'hub',
   mode: 'bot',
   viewMode: '3d',
   difficulty: 'tactical',
@@ -93,7 +120,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     ultsCast: 0,
   },
 
-  setScreen: (screen) => set({ screen }),
+  setScreen: (screen) => {
+    pushSlug(screen);
+    set({ screen });
+  },
 
   setViewMode: (viewMode) => set({ viewMode }),
 
@@ -129,6 +159,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 isBot: true,
               });
 
+    pushSlug('draft');
     set({
       mode,
       difficulty: diff,
@@ -139,6 +170,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   launchDraftedMatch: () => {
+    pushSlug('play');
     set({
       screen: 'play',
       game: createInitialState(),

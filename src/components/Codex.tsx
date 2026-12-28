@@ -8,6 +8,21 @@ import { createSculptedPieceMesh } from '../renderer/pieceMesh3D';
 import { useGameStore } from '../store/gameStore';
 
 const PIECE_ORDER: PieceType[] = ['p', 'n', 'b', 'r', 'q', 'k'];
+const PIECE_SLUGS: Record<PieceType, string> = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+};
+
+function getInitialPieceFromPath(): PieceType {
+  if (typeof window === 'undefined') return 'q';
+  const seg = window.location.pathname.split('/')[2]?.toLowerCase();
+  const match = PIECE_ORDER.find((t) => PIECE_SLUGS[t] === seg);
+  return match ?? 'q';
+}
 
 function PieceTurntable3D({ type }: { type: PieceType }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -69,7 +84,12 @@ function PieceTurntable3D({ type }: { type: PieceType }) {
 
 export function Codex() {
   const setScreen = useGameStore((s) => s.setScreen);
-  const [selected, setSelected] = useState<PieceType>('q');
+  const [selected, setSelected] = useState<PieceType>(getInitialPieceFromPath);
+
+  const handleSelectPiece = (type: PieceType) => {
+    setSelected(type);
+    window.history.replaceState({ screen: 'codex' }, '', `/codex/${PIECE_SLUGS[type]}`);
+  };
 
   const kit = PIECE_KITS[selected];
   const archetypes = PIECE_ARCHETYPES[selected];
@@ -101,7 +121,7 @@ export function Codex() {
             return (
               <button
                 key={type}
-                onClick={() => setSelected(type)}
+                onClick={() => handleSelectPiece(type)}
                 className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-[4px] flex items-center justify-between text-left transition cursor-pointer ${
                   active
                     ? 'bg-[#81B64C]/20 border border-[#81B64C] text-white'
