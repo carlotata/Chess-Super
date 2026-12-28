@@ -155,6 +155,20 @@ export function BoardCanvas() {
     pieceLayer.removeChildren();
     vfxLayer.removeChildren();
 
+    // 0. Last move highlight
+    const lastRecord = game.moveHistory[game.moveHistory.length - 1];
+    if (lastRecord) {
+      const fromSq = lastRecord.action.from;
+      const toSq = lastRecord.action.kind === 'move' ? lastRecord.action.to : lastRecord.action.target;
+      [fromSq, toSq].forEach((sq) => {
+        const { file, rank } = squareToCoords(sq);
+        const hl = new Graphics();
+        hl.rect(file * TILE_SIZE, (7 - rank) * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        hl.fill({ color: 0xffb703, alpha: 0.18 });
+        overlayLayer.addChild(hl);
+      });
+    }
+
     // 1. Selected square highlight
     if (selectedSquare) {
       const { file, rank } = squareToCoords(selectedSquare);
