@@ -7,20 +7,33 @@ import {
   getLegalUltTargets,
 } from '../engine/gameEngine';
 import { getPieceAt } from '../engine/boardUtils';
+import { DEFAULT_LOADOUT, type LoadoutSelection } from '../engine/loadouts';
 import type { AIDifficulty } from '../engine/ai';
-import type { EngineAction, GameState, Square } from '../engine/types';
+import type { EngineAction, GameState, PieceType, Square } from '../engine/types';
 import { playEventsFeedback } from '../audio/sfx';
 import { loadLocalStats, saveLocalStats, type LocalStats } from '../storage/db';
+import { useAuthStore } from './authStore';
 
-export type GameMode = 'ai' | 'local';
+export type GameMode = 'bot' | 'online' | 'ranked' | 'local';
+export type ViewMode = '2.5d' | '3d';
 export type ActionMode = 'move' | 'active' | 'ult';
-export type AppScreen = 'hub' | 'play' | 'codex';
+export type AppScreen = 'hub' | 'draft' | 'play' | 'online' | 'ranked' | 'codex';
 export type RookieAnimState = 'idle' | 'charge' | 'slam' | 'taunt';
+
+export interface OpponentInfo {
+  name: string;
+  rating: number;
+  badge: string;
+  isBot: boolean;
+}
 
 interface GameStore {
   screen: AppScreen;
   mode: GameMode;
+  viewMode: ViewMode;
   difficulty: AIDifficulty;
+  opponent: OpponentInfo;
+  loadout: LoadoutSelection;
   game: GameState;
   selectedSquare: Square | null;
   actionMode: ActionMode;
@@ -29,9 +42,13 @@ interface GameStore {
   muted: boolean;
   rookieState: RookieAnimState;
   stats: LocalStats;
+  lastRatingDelta: number | null;
 
   setScreen: (screen: AppScreen) => void;
-  startMatch: (mode: GameMode, difficulty?: AIDifficulty) => void;
+  setViewMode: (viewMode: ViewMode) => void;
+  setLoadoutChoice: (pieceType: PieceType, archetypeId: string) => void;
+  openDraftForMatch: (mode: GameMode, difficulty?: AIDifficulty, opponent?: OpponentInfo) => void;
+  launchDraftedMatch: () => void;
   selectSquare: (square: Square) => void;
   setActionMode: (mode: ActionMode) => void;
   executeAction: (action: EngineAction) => void;
@@ -53,8 +70,11 @@ function getAIWorker(): Worker | null {
 
 export const useGameStore = create<GameStore>((set, get) => ({
   screen: 'hub',
-  mode: 'ai',
+  mode: 'bot',
+  viewMode: '3d',
   difficulty: 'tactical',
+  opponent: { name: 'Rookie Bot (Tactical)', rating: 1450, badge: 'BOT', isBot: true },
+  loadout: { ...DEFAULT_LOADOUT },
   game: createInitialState(),
   selectedSquare: null,
   actionMode: 'move',
@@ -62,6 +82,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   aiThinking: false,
   muted: false,
   rookieState: 'idle',
+  lastRatingDelta: null,
   stats: {
     id: 'profile',
     rating: 1200,
@@ -74,23 +95,59 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setScreen: (screen) => set({ screen }),
 
+  setViewMode: (viewMode) => set({ viewMode }),
+
+  setLoadoutChoice: (pieceType, archetypeId) =>
+    set((s) => ({
+      loadout: { ...s.loadout, [pieceType]: archetypeId },
+    })),
+
   initStats: async () => {
     const stats = await loadLocalStats();
     set({ stats });
   },
 
-  startMatch: (mode, difficulty) => {
+  openDraftForMatch: (mode, difficulty, opponent) => {
     const diff = difficulty ?? get().difficulty;
+    const defaultOpp: OpponentInfo =
+      opponent ??
+      (mode === 'local'
+        ? { name: 'Player 2 (Local)', rating: 1200, badge: '2P', isBot: false }
+        : mode === 'ranked'
+          ? { name: 'Kira_Vanguard', rating: 1380, badge: 'GOLD', isBot: true }
+          : mode === 'online'
+            ? { name: 'BlitzNova_99', rating: 1295, badge: 'ONLINE', isBot: true }
+            : {
+                name:
+                  diff === 'casual'
+                    ? 'Rookie Bot (Casual)'
+                    : diff === 'tactical'
+                      ? 'Rookie Bot (Tactical)'
+                      : 'Rookie Bot (GM)',
+                rating: diff === 'casual' ? 1050 : diff === 'tactical' ? 1450 : 2100,
+                badge: 'BOT',
+                isBot: true,
+              });
+
     set({
-      screen: 'play',
       mode,
       difficulty: diff,
+      opponent: defaultOpp,
+      screen: 'draft',
+      lastRatingDelta: null,
+    });
+  },
+
+  launchDraftedMatch: () => {
+    set({
+      screen: 'play',
       game: createInitialState(),
       selectedSquare: null,
       actionMode: 'move',
       legalTargets: [],
       aiThinking: false,
       rookieState: 'idle',
+      lastRatingDelta: null,
     });
   },
 
@@ -119,7 +176,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { game, selectedSquare, actionMode, legalTargets, aiThinking, executeAction } = get();
     if (aiThinking || game.status === 'checkmate' || game.status === 'stalemate') return;
 
-    // If clicking a valid target square for current selection & mode, execute!
     if (selectedSquare && legalTargets.includes(square)) {
       const piece = getPieceAt(game.pieces, selectedSquare);
       if (!piece) return;
@@ -139,7 +195,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
 
-    // Otherwise select own piece
     const clicked = getPieceAt(game.pieces, square);
     if (clicked && clicked.color === game.turn && clicked.stunnedTurns === 0) {
       const moves = getLegalMoves(game, square);
@@ -168,13 +223,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (nextGame.status === 'checkmate') nextRookie = 'taunt';
     else if (action.kind === 'ult') nextRookie = 'slam';
 
-    // Update local stats on match end or Ult cast
     const updatedStats = { ...stats };
+    let ratingDelta: number | null = null;
+
     if (action.kind === 'ult' && game.turn === 'w') {
       updatedStats.ultsCast += 1;
     }
     if (nextGame.status === 'checkmate') {
-      if (nextGame.winner === 'w') {
+      const whiteWon = nextGame.winner === 'w';
+      if (whiteWon) {
         updatedStats.wins += 1;
         updatedStats.streak += 1;
         updatedStats.rating += 18;
@@ -182,6 +239,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         updatedStats.losses += 1;
         updatedStats.streak = 0;
         updatedStats.rating = Math.max(800, updatedStats.rating - 14);
+      }
+      if (mode === 'ranked') {
+        ratingDelta = useAuthStore.getState().recordRankedResult(whiteWon);
       }
       void saveLocalStats(updatedStats);
     } else if (nextGame.status === 'stalemate') {
@@ -203,11 +263,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         : [],
       rookieState: nextRookie,
       stats: updatedStats,
+      lastRatingDelta: ratingDelta,
     });
 
-    // Trigger AI if playing vs AI and it's Black's turn
+    // AI responds for bot, ranked, and online quick-match opponents
     if (
-      mode === 'ai' &&
+      mode !== 'local' &&
       nextGame.turn === 'b' &&
       nextGame.status !== 'checkmate' &&
       nextGame.status !== 'stalemate'
@@ -218,10 +279,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         worker.onmessage = (e: MessageEvent<{ action: EngineAction | null }>) => {
           set({ aiThinking: false });
           if (e.data.action) {
-            setTimeout(() => get().executeAction(e.data.action!), 260);
+            setTimeout(() => get().executeAction(e.data.action!), 320);
           }
         };
-        worker.postMessage({ state: nextGame, difficulty });
+        const aiDiff: AIDifficulty =
+          mode === 'ranked' ? 'tactical' : mode === 'online' ? 'tactical' : difficulty;
+        worker.postMessage({ state: nextGame, difficulty: aiDiff });
       }
     }
   },

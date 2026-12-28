@@ -1,89 +1,117 @@
-import { ArrowLeft, Flame, RotateCcw, Shield, Swords, Zap } from 'lucide-react';
+import { Box, Flame, Layers, RotateCcw, Shield, Swords, Zap } from 'lucide-react';
 import { PIECE_KITS, ULT_MAX } from '../engine/abilities';
 import { getPieceAt } from '../engine/boardUtils';
 import { getLegalActiveTargets, getLegalUltTargets } from '../engine/gameEngine';
+import { Board3DCanvas } from '../renderer/Board3DCanvas';
 import { BoardCanvas } from '../renderer/BoardCanvas';
 import { RookieSprite } from '../renderer/RookieSprite';
+import { useAuthStore } from '../store/authStore';
 import { useGameStore } from '../store/gameStore';
 
 export function BattleArena() {
   const game = useGameStore((s) => s.game);
+  const viewMode = useGameStore((s) => s.viewMode);
+  const setViewMode = useGameStore((s) => s.setViewMode);
   const selectedSquare = useGameStore((s) => s.selectedSquare);
   const actionMode = useGameStore((s) => s.actionMode);
   const aiThinking = useGameStore((s) => s.aiThinking);
-  const mode = useGameStore((s) => s.mode);
-  const difficulty = useGameStore((s) => s.difficulty);
+  const opponent = useGameStore((s) => s.opponent);
   const rookieState = useGameStore((s) => s.rookieState);
+  const lastRatingDelta = useGameStore((s) => s.lastRatingDelta);
   const setActionMode = useGameStore((s) => s.setActionMode);
-  const setScreen = useGameStore((s) => s.setScreen);
-  const startMatch = useGameStore((s) => s.startMatch);
+  const launchDraftedMatch = useGameStore((s) => s.launchDraftedMatch);
+  const user = useAuthStore((s) => s.user);
 
   const selectedPiece = selectedSquare ? getPieceAt(game.pieces, selectedSquare) : undefined;
   const selectedKit = selectedPiece ? PIECE_KITS[selectedPiece.type] : undefined;
   const activeTargets = selectedSquare ? getLegalActiveTargets(game, selectedSquare) : [];
   const ultTargets = selectedSquare ? getLegalUltTargets(game, selectedSquare) : [];
-
   const isGameOver = game.status === 'checkmate' || game.status === 'stalemate';
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
-      {/* Left: 2.5D Board & Top Energy Bars */}
+    <div className="max-w-6xl mx-auto px-3 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5 items-start">
+      {/* Left: Chess.com-style Opponent Plate -> 2.5D/3D Board -> Player Plate */}
       <div className="space-y-3">
+        {/* Top Toolbar: 2.5D / 3D Switch + Reset */}
         <div className="flex items-center justify-between gap-2">
-          <button
-            onClick={() => setScreen('hub')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1A1F2B] border border-slate-700 text-xs font-semibold hover:border-[#FFB703] cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Hub
-          </button>
-
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <span
-              className={`px-2.5 py-1 rounded-lg border ${
-                game.turn === 'w'
-                  ? 'bg-white text-slate-900 border-white'
-                  : 'bg-[#1A1F2B] text-slate-400 border-slate-700'
+          <div className="inline-flex rounded-xl bg-[#1A1F2B] border border-slate-700 p-1">
+            <button
+              onClick={() => setViewMode('2.5d')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === '2.5d' ? 'bg-[#00E5FF] text-slate-950' : 'text-slate-400 hover:text-white'
               }`}
             >
-              White {game.ultEnergy.w}% ULT
-            </span>
-            <span
-              className={`px-2.5 py-1 rounded-lg border ${
-                game.turn === 'b'
-                  ? 'bg-[#FFB703] text-slate-950 border-[#FFB703]'
-                  : 'bg-[#1A1F2B] text-slate-400 border-slate-700'
+              <Layers className="w-3.5 h-3.5" /> 2.5D Tactical
+            </button>
+            <button
+              onClick={() => setViewMode('3d')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === '3d' ? 'bg-[#FFB703] text-slate-950' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Black {game.ultEnergy.b}% ULT
-            </span>
+              <Box className="w-3.5 h-3.5" /> 3D Arena
+            </button>
           </div>
 
           <button
-            onClick={() => startMatch(mode, difficulty)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1A1F2B] border border-slate-700 text-xs font-semibold hover:border-[#00E5FF] cursor-pointer"
+            onClick={launchDraftedMatch}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1A1F2B] border border-slate-700 text-xs font-bold hover:border-[#00E5FF] cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset
+            <RotateCcw className="w-3.5 h-3.5" /> Rematch
           </button>
         </div>
 
-        {/* Status Banner */}
-        <div className="flex items-center justify-between px-4 py-2 rounded-xl bg-[#1A1F2B] border border-slate-800 text-xs">
-          <div className="flex items-center gap-2">
-            <RookieSprite state={rookieState} size={28} />
-            <span className="font-bold text-slate-200">
-              {aiThinking
-                ? 'AI is calculating ability combos...'
-                : game.doubleHopPieceId
-                  ? 'DOUBLE HOP! Choose a second landing square.'
-                  : game.status === 'check'
-                    ? `${game.turn === 'w' ? 'White' : 'Black'} King is in CHECK!`
-                    : game.status === 'checkmate'
-                      ? `CHECKMATE! ${game.winner === 'w' ? 'White' : 'Black'} wins!`
-                      : game.status === 'stalemate'
-                        ? 'STALEMATE — Draw!'
-                        : `${game.turn === 'w' ? 'White' : 'Black'} to move (Turn ${game.turnNumber})`}
-            </span>
+        {/* Opponent Plate */}
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#1A1F2B] border border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#12151C] border border-[#FFB703]/40 flex items-center justify-center">
+              <RookieSprite state={rookieState} size={28} />
+            </div>
+            <div>
+              <div className="text-sm font-black text-white flex items-center gap-2">
+                {opponent.name}
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-[#FFB703] font-bold">
+                  {opponent.badge}
+                </span>
+              </div>
+              <div className="text-xs text-slate-400">{opponent.rating} ELO</div>
+            </div>
           </div>
+          <div className="text-right">
+            <div className="text-xs font-black text-[#FFB703]">{game.ultEnergy.b}% ULT</div>
+            <div className="w-24 h-1.5 rounded-full bg-[#12151C] mt-1 overflow-hidden">
+              <div
+                className="h-full bg-[#FFB703] transition-all"
+                style={{ width: `${game.ultEnergy.b}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Live Status Strip */}
+        <div className="flex items-center justify-between px-4 py-2 rounded-xl bg-[#12151C] border border-slate-800 text-xs">
+          <span className="font-bold text-slate-200">
+            {aiThinking
+              ? `${opponent.name} is thinking...`
+              : game.doubleHopPieceId
+                ? 'DOUBLE HOP! Choose a second landing square.'
+                : game.status === 'check'
+                  ? `${game.turn === 'w' ? 'White' : 'Black'} King is in CHECK!`
+                  : game.status === 'checkmate'
+                    ? `CHECKMATE! ${game.winner === 'w' ? user.username : opponent.name} wins!`
+                    : game.status === 'stalemate'
+                      ? 'STALEMATE — Draw!'
+                      : `${game.turn === 'w' ? 'Your Turn (White)' : `${opponent.name}'s Turn`} • Turn ${game.turnNumber}`}
+          </span>
+          {lastRatingDelta !== null && (
+            <span
+              className={`font-black px-2 py-0.5 rounded ${
+                lastRatingDelta >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
+              }`}
+            >
+              {lastRatingDelta >= 0 ? `+${lastRatingDelta}` : lastRatingDelta} ELO
+            </span>
+          )}
           {game.ultEnergy[game.turn] >= ULT_MAX && !isGameOver && (
             <span className="px-2 py-0.5 rounded bg-[#FFB703]/20 text-[#FFB703] font-black animate-pulse">
               ULT READY
@@ -91,38 +119,67 @@ export function BattleArena() {
           )}
         </div>
 
-        <BoardCanvas />
+        {/* 2.5D PixiJS or 3D Three.js Board */}
+        {viewMode === '3d' ? <Board3DCanvas /> : <BoardCanvas />}
+
+        {/* Player Plate */}
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-[#1A1F2B] border border-slate-800">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-slate-950 text-sm"
+              style={{ backgroundColor: user.avatarColor }}
+            >
+              {user.username.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <div className="text-sm font-black text-white flex items-center gap-2">
+                {user.username}
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-[#00E5FF] font-bold">
+                  {user.isGuest ? 'GUEST' : user.division}
+                </span>
+              </div>
+              <div className="text-xs text-slate-400">{user.rating} ELO</div>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs font-black text-[#00E5FF]">{game.ultEnergy.w}% ULT</div>
+            <div className="w-24 h-1.5 rounded-full bg-[#12151C] mt-1 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#00E5FF] to-[#FFB703] transition-all"
+                style={{ width: `${game.ultEnergy.w}%` }}
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Right: Tactile Ability Dock & Move Log */}
+      {/* Right: Dota/League-Style On-Turn Ability Dock & Battle Log */}
       <aside className="space-y-4">
         <div className="rounded-2xl bg-[#1A1F2B] border border-slate-700/70 p-4 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-black uppercase tracking-wider text-slate-300">
-              Ability Dock
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">
+              On-Turn Superpowers
             </h3>
             {selectedPiece && (
-              <span className="text-xs font-bold text-[#FFB703]">
+              <span className="text-xs font-black text-[#FFB703]">
                 {selectedKit?.title} @ {selectedPiece.square.toUpperCase()}
               </span>
             )}
           </div>
 
           {!selectedPiece || !selectedKit ? (
-            <p className="text-xs text-slate-400 py-4 text-center">
-              Tap any of your pieces on the 2.5D board to inspect its Passive, Active, and Ultimate.
+            <p className="text-xs text-slate-400 py-5 text-center">
+              Click any of your pieces to unlock its Move, Active, and Ultimate slots.
             </p>
           ) : (
-            <div className="space-y-2.5">
-              {/* Passive info */}
+            <div className="space-y-3">
               <div className="p-2.5 rounded-xl bg-[#12151C] border border-slate-800 text-xs">
                 <div className="font-bold text-slate-200 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-slate-400" /> {selectedKit.passive.name} (Passive)
+                  <Shield className="w-3.5 h-3.5 text-slate-400" /> Passive: {selectedKit.passive.name}
                 </div>
                 <p className="text-slate-400 mt-0.5">{selectedKit.passive.description}</p>
               </div>
 
-              {/* Action Mode Buttons */}
               <div className="grid grid-cols-3 gap-2">
                 <button
                   onClick={() => setActionMode('move')}
@@ -181,26 +238,11 @@ export function BattleArena() {
           )}
         </div>
 
-        {/* Ult Meter Progress */}
-        <div className="rounded-2xl bg-[#1A1F2B] border border-slate-700/70 p-4 space-y-2">
-          <div className="flex justify-between text-xs font-bold">
-            <span className="text-slate-300">White Ult Meter</span>
-            <span className="text-[#FFB703]">{game.ultEnergy.w}%</span>
-          </div>
-          <div className="h-2.5 rounded-full bg-[#12151C] overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#00E5FF] to-[#FFB703] transition-all duration-300"
-              style={{ width: `${game.ultEnergy.w}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Move History */}
         <div className="rounded-2xl bg-[#1A1F2B] border border-slate-700/70 p-4">
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2">
             Battle Log
           </h3>
-          <div className="max-h-44 overflow-y-auto space-y-1 text-xs font-mono">
+          <div className="max-h-52 overflow-y-auto space-y-1 text-xs font-mono">
             {game.moveHistory.length === 0 ? (
               <div className="text-slate-500">No moves yet.</div>
             ) : (
