@@ -91,19 +91,26 @@ export function BoardCanvas({ interactive = true }: { interactive?: boolean }) {
     rimGold.position.set(-6, 5, -6);
     scene.add(rimGold);
 
-    // Sleek dark Chess.com-style beveled board frame
+    // Carved obsidian frame with subtle molten-gold accent trim (Chess Super signature)
     const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(8.36, 0.34, 8.36),
-      new THREE.MeshStandardMaterial({ color: 0x1e1c1a, roughness: 0.55, metalness: 0.2 }),
+      new THREE.BoxGeometry(8.42, 0.34, 8.42),
+      new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.65, metalness: 0.18 }),
     );
     frame.position.y = -0.22;
     scene.add(frame);
 
-    // 64 Classic Chess.com Green (#739552) & Cream (#EBECD0) Tiles
+    const goldRim = new THREE.Mesh(
+      new THREE.BoxGeometry(8.52, 0.05, 8.52),
+      new THREE.MeshStandardMaterial({ color: 0xf5a623, roughness: 0.35, metalness: 0.72 }),
+    );
+    goldRim.position.y = -0.06;
+    scene.add(goldRim);
+
+    // 64 Warm Parchment (#E8E2D2) & Tactical Slate (#3D4859) Tiles
     const tileMeshes: THREE.Mesh[] = [];
     const tileGeo = new THREE.BoxGeometry(1, 0.1, 1);
-    const lightMat = new THREE.MeshStandardMaterial({ color: 0xebecd0, roughness: 0.55 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x739552, roughness: 0.55 });
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.72, metalness: 0.04 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x3d4859, roughness: 0.72, metalness: 0.08 });
 
     for (let rank = 0; rank < 8; rank++) {
       for (let file = 0; file < 8; file++) {

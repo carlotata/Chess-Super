@@ -240,8 +240,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
         updatedStats.streak = 0;
         updatedStats.rating = Math.max(800, updatedStats.rating - 14);
       }
-      if (mode === 'ranked') {
-        ratingDelta = useAuthStore.getState().recordRankedResult(whiteWon);
+      if (mode === 'ranked' || mode === 'bot' || mode === 'online') {
+        ratingDelta = useAuthStore.getState().recordMatch(
+          {
+            opponent: get().opponent.name,
+            mode,
+            result: whiteWon ? 'win' : 'loss',
+            turns: nextGame.turnNumber,
+          },
+          mode === 'ranked',
+        );
       }
       void saveLocalStats(updatedStats);
     } else if (nextGame.status === 'stalemate') {

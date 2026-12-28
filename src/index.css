@@ -2,24 +2,28 @@
 
 @layer base {
   :root {
-    --cc-bg: #302E2B;
-    --cc-surface: #262421;
-    --cc-panel: rgba(0, 0, 0, 0.22);
-    --cc-border: rgba(255, 255, 255, 0.1);
-    --cc-green: #81B64C;
-    --cc-green-dark: #5D9948;
-    --cc-green-bevel: #45753C;
-    --cc-green-hi: #B2E068;
-    --cc-ult: #FFB703;
-    --cc-active: #00E5FF;
-    --cc-danger: #E02828;
+    --cs-bg: #0F1218;
+    --cs-surface: #171B24;
+    --cs-elevated: #1F2533;
+    --cs-border: rgba(255, 255, 255, 0.08);
+    --cs-gold: #F5A623;
+    --cs-gold-deep: #C47D0E;
+    --cs-cyan: #22D3EE;
+    --cs-crimson: #F43F5E;
+    --cs-text: #F0F2F5;
+    --cs-muted: #94A3B8;
   }
 
   body {
-    background-color: var(--cc-bg);
-    color: rgba(255, 255, 255, 0.88);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Helvetica, Arial, sans-serif;
+    background-color: var(--cs-bg);
+    color: var(--cs-text);
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Syne', 'DM Sans', system-ui, sans-serif;
+    letter-spacing: -0.02em;
   }
 
   .font-mono-clock {
@@ -28,42 +32,32 @@
   }
 }
 
-/* 1:1 Chess.com 3D Beveled Primary Green Button */
-.cc-btn-green {
-  background: linear-gradient(180deg, #81B64C 0%, #5D9948 100%);
-  box-shadow: inset 0 1px 0 #B2E068, 0 4px 0 #45753C;
-  color: #FFFFFF;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+/* Chess Super Signature Molten-Gold CTA (ui-ux-pro-max compliant contrast & focus) */
+.cs-btn-primary {
+  background: linear-gradient(180deg, #F5A623 0%, #D98A12 100%);
+  color: #0F1218;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 0 #9E6209;
   border-radius: 10px;
+  font-weight: 800;
   transition: filter 120ms ease, transform 80ms ease;
 }
-.cc-btn-green:hover {
-  filter: brightness(1.07);
+.cs-btn-primary:hover {
+  filter: brightness(1.06);
 }
-.cc-btn-green:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 1px 0 #B2E068, 0 2px 0 #45753C;
-}
-
-/* 1:1 Chess.com Secondary Dark Button */
-.cc-btn-secondary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.05) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 rgba(0, 0, 0, 0.35);
-  color: rgba(255, 255, 255, 0.88);
-  border-radius: 6px;
-  transition: background 120ms ease, transform 80ms ease;
-}
-.cc-btn-secondary:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%);
-}
-.cc-btn-secondary:active {
-  transform: translateY(1px);
+.cs-btn-primary:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1.5px 0 #9E6209;
 }
 
-/* 1:1 Chess.com Danger Button */
-.cc-btn-danger {
-  background: linear-gradient(180deg, #FA412D 0%, #E02828 100%);
-  box-shadow: 0 3px 0 #AD1F24;
-  color: #FFFFFF;
-  border-radius: 6px;
+.cs-btn-secondary {
+  background: #1F2533;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #F0F2F5;
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.cs-btn-secondary:hover {
+  background: #272F40;
+  border-color: rgba(255, 255, 255, 0.2);
 }

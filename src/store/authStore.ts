@@ -12,13 +12,14 @@ export interface UserProfile {
   avatarColor: string;
 }
 
-export interface LeaderboardEntry {
-  rank: number;
-  username: string;
-  rating: number;
-  division: string;
-  winRate: string;
-  favPiece: string;
+export interface MatchHistoryEntry {
+  id: string;
+  opponent: string;
+  mode: string;
+  result: 'win' | 'loss' | 'draw';
+  ratingDelta: number;
+  turns: number;
+  timestamp: number;
 }
 
 export function getDivisionForRating(rating: number): string {
@@ -30,7 +31,8 @@ export function getDivisionForRating(rating: number): string {
   return 'Bronze';
 }
 
-const STORAGE_KEY = 'chess-super-auth-v1';
+const STORAGE_KEY = 'chess-super-auth-v2';
+const HISTORY_KEY = 'chess-super-history-v2';
 
 function loadSavedUser(): UserProfile {
   try {
@@ -41,54 +43,57 @@ function loadSavedUser(): UserProfile {
   }
   return {
     id: 'guest-local',
-    username: 'Guest_Player',
+    username: 'Guest',
     email: '',
     isGuest: true,
     rating: 1200,
     rankedWins: 0,
     rankedLosses: 0,
     division: 'Silver',
-    avatarColor: '#00E5FF',
+    avatarColor: '#22D3EE',
   };
 }
 
-export const SEASON_LEADERBOARD: LeaderboardEntry[] = [
-  { rank: 1, username: 'Magnus_Ult', rating: 2480, division: 'Super GM', winRate: '78%', favPiece: 'Queen' },
-  { rank: 2, username: 'Hikaru_Blink', rating: 2415, division: 'Super GM', winRate: '74%', favPiece: 'Knight' },
-  { rank: 3, username: 'RookBreaker99', rating: 2290, division: 'Super GM', winRate: '71%', favPiece: 'Rook' },
-  { rank: 4, username: 'SolarBishop', rating: 2110, division: 'Diamond', winRate: '66%', favPiece: 'Bishop' },
-  { rank: 5, username: 'VanguardPawn', rating: 1945, division: 'Diamond', winRate: '63%', favPiece: 'Pawn' },
-  { rank: 6, username: 'CrownSlayer', rating: 1780, division: 'Platinum', winRate: '59%', favPiece: 'King' },
-];
+function loadHistory(): MatchHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (raw) return JSON.parse(raw) as MatchHistoryEntry[];
+  } catch {
+    // ignore
+  }
+  return [];
+}
 
 interface AuthStore {
   user: UserProfile;
+  matchHistory: MatchHistoryEntry[];
   authModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
   signIn: (username: string, email: string) => void;
   continueAsGuest: () => void;
   signOut: () => void;
-  recordRankedResult: (won: boolean) => number;
+  recordMatch: (entry: Omit<MatchHistoryEntry, 'id' | 'timestamp' | 'ratingDelta'>, isRanked: boolean) => number;
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => ({
   user: loadSavedUser(),
+  matchHistory: loadHistory(),
   authModalOpen: false,
 
   setAuthModalOpen: (open) => set({ authModalOpen: open }),
 
   signIn: (username, email) => {
-    const cleanName = username.trim() || 'Tactician';
+    const cleanName = username.trim() || 'Player';
     const next: UserProfile = {
       id: `user-${Date.now()}`,
       username: cleanName,
       email: email.trim(),
       isGuest: false,
-      rating: 1250,
+      rating: 1200,
       rankedWins: 0,
       rankedLosses: 0,
-      division: getDivisionForRating(1250),
-      avatarColor: '#FFB703',
+      division: getDivisionForRating(1200),
+      avatarColor: '#F5A623',
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -101,14 +106,14 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   continueAsGuest: () => {
     const guest: UserProfile = {
       id: 'guest-local',
-      username: 'Guest_Player',
+      username: 'Guest',
       email: '',
       isGuest: true,
       rating: 1200,
       rankedWins: 0,
       rankedLosses: 0,
       division: 'Silver',
-      avatarColor: '#00E5FF',
+      avatarColor: '#22D3EE',
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(guest));
@@ -122,23 +127,31 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     get().continueAsGuest();
   },
 
-  recordRankedResult: (won) => {
-    const { user } = get();
-    const delta = won ? 24 : -18;
+  recordMatch: (entry, isRanked) => {
+    const { user, matchHistory } = get();
+    const delta = isRanked ? (entry.result === 'win' ? 24 : entry.result === 'loss' ? -18 : 0) : 0;
     const nextRating = Math.max(800, user.rating + delta);
-    const next: UserProfile = {
+    const nextUser: UserProfile = {
       ...user,
       rating: nextRating,
-      rankedWins: user.rankedWins + (won ? 1 : 0),
-      rankedLosses: user.rankedLosses + (won ? 0 : 1),
+      rankedWins: user.rankedWins + (isRanked && entry.result === 'win' ? 1 : 0),
+      rankedLosses: user.rankedLosses + (isRanked && entry.result === 'loss' ? 1 : 0),
       division: getDivisionForRating(nextRating),
     };
+    const record: MatchHistoryEntry = {
+      ...entry,
+      id: `m-${Date.now()}`,
+      ratingDelta: delta,
+      timestamp: Date.now(),
+    };
+    const nextHistory = [record, ...matchHistory].slice(0, 30);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
     } catch {
       // ignore
     }
-    set({ user: next });
+    set({ user: nextUser, matchHistory: nextHistory });
     return delta;
   },
 }));
