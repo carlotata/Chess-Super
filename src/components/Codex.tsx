@@ -57,7 +57,7 @@ function HeroPortrait2D({ type, heroId, accent }: { type: PieceType; heroId: str
 export function Codex() {
   const setScreen = useGameStore((s) => s.setScreen);
   const [selected, setSelected] = useState<PieceType>(getInitialPieceFromPath);
-  const [variantIdx, setVariantIdx] = useState<0 | 1>(0);
+  const [variantIdx, setVariantIdx] = useState<number>(0);
 
   const handleSelectPiece = (type: PieceType) => {
     setSelected(type);
@@ -120,11 +120,11 @@ export function Codex() {
           style={{ borderColor: `${activeHero.accent}55` }}
         >
           {/* Variant Switcher Tabs */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {archetypes.map((arch, idx) => (
               <button
                 key={arch.id}
-                onClick={() => setVariantIdx(idx as 0 | 1)}
+                onClick={() => setVariantIdx(idx)}
                 className={`py-2.5 px-3 rounded-lg text-xs font-bold border transition cursor-pointer flex items-center justify-between ${
                   variantIdx === idx
                     ? 'bg-[#0F1218] text-white'

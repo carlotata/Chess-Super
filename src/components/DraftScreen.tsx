@@ -78,8 +78,8 @@ export function DraftScreen() {
         })}
       </div>
 
-      {/* Side-by-Side Hero Archetype Comparison */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* 3-Column Hero Archetype Comparison */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {choices.map((arch) => {
           const isSelected = selectedId === arch.id;
           return (

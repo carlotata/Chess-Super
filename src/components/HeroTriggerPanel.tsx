@@ -141,49 +141,59 @@ export function HeroTriggerPanel({
           </div>
         )}
 
-        {/* 100% Unified 3-Button Action Row (identical height, radius, border, alignment) */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
+        {/* 3D Beveled Tactile Action Row (Move, Active, Ult — adapts to Hero kit) */}
+        <div
+          className={`grid gap-2 pt-1 ${
+            hero.hasActive && hero.hasUlt
+              ? 'grid-cols-3'
+              : hero.hasActive || hero.hasUlt
+                ? 'grid-cols-2'
+                : 'grid-cols-1'
+          }`}
+        >
           <button
             onClick={() => onSelectMode('move')}
-            className={`h-[58px] rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
-              actionMode === 'move'
-                ? 'bg-[#F5A623] text-[#0F1218] border-[#F5A623]'
-                : 'bg-[#171B24] text-slate-200 border-white/10 hover:border-white/25'
+            className={`h-[58px] text-xs font-bold flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
+              actionMode === 'move' ? 'cs-btn-primary' : 'cs-btn-secondary'
             }`}
           >
             <Swords className="w-4 h-4" />
             <span>Move (1)</span>
           </button>
 
-          <button
-            disabled={activeCount === 0}
-            onClick={() => onSelectMode('active')}
-            className={`h-[58px] rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition ${
-              activeCount === 0
-                ? 'bg-[#171B24]/50 text-slate-600 border-white/[0.05] cursor-not-allowed'
-                : actionMode === 'active'
-                  ? 'bg-[#22D3EE] text-[#0F1218] border-[#22D3EE] cursor-pointer'
-                  : 'bg-[#22D3EE]/10 text-[#22D3EE] border-[#22D3EE]/40 hover:bg-[#22D3EE]/20 cursor-pointer'
-            }`}
-          >
-            <Zap className="w-4 h-4" />
-            <span>{piece.activeCooldown > 0 ? `CD ${piece.activeCooldown}t` : 'Active (2)'}</span>
-          </button>
+          {hero.hasActive && (
+            <button
+              disabled={activeCount === 0}
+              onClick={() => onSelectMode('active')}
+              className={`h-[58px] text-xs font-bold flex flex-col items-center justify-center gap-1 transition ${
+                activeCount === 0
+                  ? 'rounded-[10px] bg-[#171B24]/60 text-slate-600 border border-white/[0.06] cursor-not-allowed'
+                  : actionMode === 'active'
+                    ? 'cs-btn-cyan cursor-pointer'
+                    : 'cs-btn-secondary text-[#22D3EE] border-[#22D3EE]/40 cursor-pointer'
+              }`}
+            >
+              <Zap className="w-4 h-4" />
+              <span>{piece.activeCooldown > 0 ? `CD ${piece.activeCooldown}t` : 'Active (2)'}</span>
+            </button>
+          )}
 
-          <button
-            disabled={ultCount === 0}
-            onClick={() => onSelectMode('ult')}
-            className={`h-[58px] rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-1 transition ${
-              ultCount === 0
-                ? 'bg-[#171B24]/50 text-slate-600 border-white/[0.05] cursor-not-allowed'
-                : actionMode === 'ult'
-                  ? 'bg-[#F5A623] text-[#0F1218] border-[#F5A623] cursor-pointer'
-                  : 'bg-[#F5A623]/15 text-[#F5A623] border-[#F5A623]/45 hover:bg-[#F5A623]/25 cursor-pointer'
-            }`}
-          >
-            <Flame className="w-4 h-4" />
-            <span>{ultReady ? 'Ult (3)' : `${game.ultEnergy[piece.color]}%`}</span>
-          </button>
+          {hero.hasUlt && (
+            <button
+              disabled={ultCount === 0}
+              onClick={() => onSelectMode('ult')}
+              className={`h-[58px] text-xs font-bold flex flex-col items-center justify-center gap-1 transition ${
+                ultCount === 0
+                  ? 'rounded-[10px] bg-[#171B24]/60 text-slate-600 border border-white/[0.06] cursor-not-allowed'
+                  : actionMode === 'ult'
+                    ? 'cs-btn-ult cursor-pointer'
+                    : 'cs-btn-secondary text-[#F43F5E] border-[#F43F5E]/40 cursor-pointer'
+              }`}
+            >
+              <Flame className="w-4 h-4" />
+              <span>{ultReady ? 'Ult (3)' : `${game.ultEnergy[piece.color]}%`}</span>
+            </button>
+          )}
         </div>
       </div>
 

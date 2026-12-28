@@ -49,6 +49,38 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1.5px 0 #9E6209;
 }
 
+.cs-btn-cyan {
+  background: linear-gradient(180deg, #22D3EE 0%, #06B6D4 100%);
+  color: #0F1218;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 0 #0E7490;
+  border-radius: 10px;
+  font-weight: 800;
+  transition: filter 120ms ease, transform 80ms ease;
+}
+.cs-btn-cyan:hover {
+  filter: brightness(1.06);
+}
+.cs-btn-cyan:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1.5px 0 #0E7490;
+}
+
+.cs-btn-ult {
+  background: linear-gradient(180deg, #F43F5E 0%, #E11D48 100%);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 0 #9F1239;
+  border-radius: 10px;
+  font-weight: 800;
+  transition: filter 120ms ease, transform 80ms ease;
+}
+.cs-btn-ult:hover {
+  filter: brightness(1.06);
+}
+.cs-btn-ult:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1.5px 0 #9F1239;
+}
+
 .cs-btn-secondary {
   background: #1F2533;
   border: 1px solid rgba(255, 255, 255, 0.1);

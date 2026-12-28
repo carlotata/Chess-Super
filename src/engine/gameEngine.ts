@@ -9,7 +9,7 @@ import {
   oppositeColor,
   squareToCoords,
 } from './boardUtils';
-import { DEFAULT_LOADOUT, type LoadoutSelection } from './loadouts';
+import { DEFAULT_LOADOUT, getHeroById, type LoadoutSelection } from './loadouts';
 import type {
   Color,
   EngineAction,
@@ -43,6 +43,11 @@ export function createInitialState(
 
   backRank.forEach((type, fileIdx) => {
     const f = FILES[fileIdx];
+    const wHero = getHeroById(whiteLoadout[type]);
+    const wPawnHero = getHeroById(whiteLoadout.p);
+    const bHero = getHeroById(blackLoadout[type]);
+    const bPawnHero = getHeroById(blackLoadout.p);
+
     pieces.push({
       id: `w-${type}-${fileIdx}`,
       type,
@@ -51,7 +56,7 @@ export function createInitialState(
       square: `${f}1`,
       activeCooldown: 0,
       stunnedTurns: 0,
-      shielded: false,
+      shielded: Boolean(wHero?.startsShielded),
       hasMoved: false,
     });
     pieces.push({
@@ -62,7 +67,7 @@ export function createInitialState(
       square: `${f}2`,
       activeCooldown: 0,
       stunnedTurns: 0,
-      shielded: false,
+      shielded: Boolean(wPawnHero?.startsShielded),
       hasMoved: false,
     });
     pieces.push({
@@ -73,7 +78,7 @@ export function createInitialState(
       square: `${f}7`,
       activeCooldown: 0,
       stunnedTurns: 0,
-      shielded: false,
+      shielded: Boolean(bPawnHero?.startsShielded),
       hasMoved: false,
     });
     pieces.push({
@@ -84,7 +89,7 @@ export function createInitialState(
       square: `${f}8`,
       activeCooldown: 0,
       stunnedTurns: 0,
-      shielded: false,
+      shielded: Boolean(bHero?.startsShielded),
       hasMoved: false,
     });
   });
@@ -212,6 +217,8 @@ export function getLegalMoves(state: GameState, from: Square): Square[] {
   if (state.status === 'checkmate' || state.status === 'stalemate') return [];
   const piece = getPieceAt(state.pieces, from);
   if (!piece || piece.color !== state.turn || piece.stunnedTurns > 0) return [];
+  const hero = getHeroById(piece.heroId);
+  if (hero && !hero.hasUlt) return [];
 
   // If in Knight Double Hop follow-up, only that Knight can make a non-capturing L-jump
   if (state.doubleHopPieceId) {
@@ -239,6 +246,8 @@ export function getLegalActiveTargets(state: GameState, from: Square): Square[] 
   if (!piece || piece.color !== state.turn || piece.stunnedTurns > 0 || piece.activeCooldown > 0) {
     return [];
   }
+  const hero = getHeroById(piece.heroId);
+  if (hero && !hero.hasActive) return [];
 
   const { file, rank } = squareToCoords(from);
   const targets: Square[] = [];
@@ -347,6 +356,8 @@ export function getLegalUltTargets(state: GameState, from: Square): Square[] {
   }
   const piece = getPieceAt(state.pieces, from);
   if (!piece || piece.color !== state.turn || piece.stunnedTurns > 0) return [];
+  const hero = getHeroById(piece.heroId);
+  if (hero && !hero.hasUlt) return [];
 
   const { file, rank } = squareToCoords(from);
   const targets: Square[] = [];
@@ -540,7 +551,8 @@ export function applyAction(state: GameState, action: EngineAction): GameState {
   } else if (action.kind === 'active') {
     const actor = getPieceAt(pieces, action.from);
     if (!actor) return state;
-    actor.activeCooldown = PIECE_KITS[actor.type].active.cooldown ?? 3;
+    const actorHero = getHeroById(actor.heroId);
+    actor.activeCooldown = actorHero?.activeCooldownOverride ?? PIECE_KITS[actor.type].active.cooldown ?? 3;
     events.push({
       type: 'active',
       from: action.from,
